@@ -1,15 +1,24 @@
 # Rebuilding a part from a scan or an STL
 
-Read when the person hands over a mesh of an existing part to rebuild as a
-model: a 3D scan of a real part (a broken one to replace, one to fit against),
-or an STL whose CAD source is lost (a download, an old export). The method is
-CNC Kitchen's ScanRuler reverse-engineering guides, put into this hub's terms.
+Read when the person hands over a mesh or a point cloud of an existing part to
+rebuild as a model: a 3D scan of a real part (a broken one to replace, one to
+fit against), or an STL whose CAD source is lost (a download, an old export).
+The method is CNC Kitchen's ScanRuler reverse-engineering guides, put into this
+hub's terms.
 
 The mesh goes into the project as `ref/scan.stl` and is never edited. Numbers
 are read off it with a script — trimesh, numpy and scipy, on your machine
 (install them there if missing; the hub's image has them for `model.py`).
 `mesh.section(plane_origin=..., plane_normal=...)` cuts it; least squares fits
-a plane, a circle or a cylinder to the points of one face.
+a plane, a circle or a cylinder to the points of one face;
+`mesh.ray.intersects_location(origins, directions, multiple_hits=True)` returns
+every surface a straight line crosses — the probe for a single point and for a
+sweep.
+
+A point cloud (`.xyz`, `.asc`: x y z on a line, often normals after them) is
+read with `np.loadtxt` (`trimesh.load` turns an `.xyz` into a `PointCloud`), and
+fits work on its points as they are. Sections, rays and the deviation map need
+a mesh: ask for the scanner's mesh export alongside the cloud.
 
 ## First: a CAD export or a scan?
 
@@ -66,6 +75,15 @@ did, and keep visible what is guessed.**
   1.3° out; a whole session went into whether its faces were tapered.)
 - **Open rims are missing data, not holes**: through or blind is inferred
   unless both ends are seen.
+- **A closed mesh is not a shell.** A scan exported "closed" is often the one
+  skin the scanner saw with a cap pulled across its open rim: watertight, with
+  a volume, and no inner surface. Cast a ray through a wall and count the
+  crossings: two everywhere is skin and cap, a real shell gives four. Then no
+  wall thickness comes off the scan — it takes a caliper, and that is said at
+  the start; a search for paired surfaces on one skin returns the heights of
+  steps, not walls. Cut the cap out before any deviation map
+  (`scan.submesh([kept_faces], append=True)`): its vertices sit inside the part
+  and measure nothing.
 - **List at the start what the scan does not show** — the inside of pockets,
   deep channels, the far side of bosses — and say it once.
 
@@ -96,9 +114,9 @@ from the start.
 
 ### 3. The plan: regions, features, the target
 
-- **Region inventory** before any geometry, from views of the scan from every
-  side: each wall, tab, notch, lip, seat, rib, boss, slot, groove and parting
-  line, small ones too, each with its function. (A mirror holder's three tabs,
+- **Region inventory** before any geometry, from depth maps of the scan from
+  every side (§6): each wall, tab, notch, lip, seat, rib, boss, slot, groove
+  and parting line, small ones too, each with its function. (A mirror holder's three tabs,
   a notch in its bore and a lip were never on a list, so never built.)
 - **Feature inventory with intent**: every hole, bore, pocket, boss and rib
   with its function and the nominal that function implies — clearance holes
@@ -144,8 +162,35 @@ leaks into the model. A tilt that moves the far end by less than T is noise:
 round it. `checklib.deviation` never moves the scan: apply the transform to
 the mesh yourself.
 
+The origin sits on fitted faces, never on the bounding box: a box moves with
+the scan's ragged edge, a plane fitted over thousands of mm² does not. Before
+applying the transform, check that its rotation has determinant +1: an axis
+permutation with one sign wrong mirrors the part, a mirror looks right on a
+roughly symmetric part, and it shows only when a chiral feature comes out
+backwards — with every part built against it. The datum faces, their fitted
+planes and the transform go into `ref/measurements.md`, so the frame can be
+rebuilt from the scan alone.
+
 ### 6. Measure
 
+- **Pictures say where; numbers come from fits, sections and rays.** Read the
+  form off a depth map: the surface coloured by its height along the view
+  axis, on a 10 mm grid (`trimesh.sample.sample_surface`, points binned to
+  pixels, the highest kept in each). A step reads as a change of colour, and
+  its number then comes from a fit or a ray. A shaded render of a noisy scan
+  dithers into mush; it is for recognising what the object is, once, at the
+  start.
+- **One line across a face does not measure it.** A sweep along one line can
+  read a clean, steady step 60 mm long that is all artefact — a patch the
+  scanner had in shadow, looking exactly like a moulded feature. Sweep two or
+  three lines spaced across the face: a real feature holds on all of them, an
+  artefact ends in both directions.
+- **Sweep a feature end to end before fitting it.** Draft makes a pocket a
+  trapezoid in plan, a floor runs flat and then climbs, a rib is 1.9 mm along
+  its length and 4 mm at its head. A fit averages, and the average of a
+  varying feature is true nowhere: look at the series, decide the shape, then
+  fit each piece of it. When a fit and a sweep disagree, the sweep is usually
+  right.
 - Fit each face whole, not a patch of it, and say which surface you mean (a
   bore's inside, a boss's outside).
 - Cut every pocket and hole at several heights: a circle in one slice may be a
@@ -165,7 +210,9 @@ the mesh yourself.
 
 Every number goes into the model with its provenance (`SKILL.md`): a fitted
 value is a line in `ref/measurements.md` — what was fitted, on which file, the
-value, σ and the number of points — cited by `checklib.measured`.
+value, σ and the number of points — cited by `checklib.measured`. A reading
+that turned out wrong stays in that file, marked wrong, with what showed it: a
+wrong reading written down is one nobody repeats.
 
 ### 7. The loop: deviation map → worst place
 
@@ -195,7 +242,14 @@ not a report written at the end. After every group of features:
    there: a band along every blend is one decision about blends, a field
    across a wall is the wall's form, a spot is a feature missing.
 3. Fix the design there — the profile, the radius, the missing feature — not
-   the symptom.
+   the symptom. Then leave a check in `checks()` that would have caught it,
+   measuring the built solid (`references/checks.md`): probe down a column
+   with `checklib.material_at` and compare where material starts with the
+   fitted plane; sweep across an opening at several positions and require
+   clear air; probe just inside and just outside a wall at the height that
+   wall occupies — a probe at one fixed height misses a feature that sits
+   lower; where the scan's profile varies, require the model's to vary — a
+   saddle that came out flat goes red.
 4. Build again. A place that has not moved after two tries: say so with its
    numbers and what you tried, and ask.
 
@@ -206,7 +260,24 @@ holder was measured once at the end and handed over at 62 % within T, its map
 unseen. A fan reached 88.9 % with its blade roots removed and its blades
 0.5 mm off, and was called done.)
 
-### 8. The report
+### 8. His comments on the part
+
+He holds the part; you hold its mesh.
+
+- **A coordinate in his comment is an address**: read the scan there and quote
+  the number back, rather than guessing from a picture which feature he meant.
+- **Shown the same place twice**, the first answer was wrong at that address,
+  not badly explained: name the coordinate and fix it there.
+- **He says the scan is unclear somewhere: believe him.** A reading that holds
+  in one patch only and disagrees with every clean stretch around it is an
+  artefact, however steady it looks.
+- **A region that matters with thin data** — an undercut the scanner could not
+  see — is worth a rescan. Ask for it together with two or three faces you have
+  already fitted, in the same pass; register the new scan by fitting those
+  planes, not by eye, check the registration on at least three independent
+  planes and quote the agreement.
+
+### 9. The report
 
 Only numbers from the last build — after the last change, never an earlier
 run's. In the reply:

@@ -3,8 +3,8 @@
 Read when writing or changing `model.py`: what the hub requires of it, and
 which CadQuery operations fail quietly.
 
-Contents: CadQuery traps — hollowing, fillets, coincident faces, a mesh that is
-not watertight · the contract — `parts()`, the record types, `views`,
+Contents: CadQuery traps — hollowing, fillets, coincident faces, a shelf made
+by union, mirrored bounds, a mesh that is not watertight · the contract — `parts()`, the record types, `views`,
 `checks()`, what `checklib` offers, the artifacts a build leaves.
 
 ## CadQuery, where it bites
@@ -37,6 +37,16 @@ works.** A failing fillet says the radius or the geometry is wrong, and the
 **Overshoot a cut meant to pass just through a face by 0.01 mm.** Coplanar
 faces make invalid, non-watertight bodies; the log shows it (`valid, volume …
 cm3, watertight, one body`). Fix the boolean.
+
+**A shelf is cut, not unioned.** A union cannot lower material that is already
+there: a ledge unioned into a solid blank leaves the blank as it was and
+bridges what was meant to be open. (On cadquery 2.8.0 a 20 mm cube with a
+20×10×5 ledge unioned in kept 8000 mm³; cut, it had 7000.)
+
+**A mirrored feature takes its bounds sorted.** Built as `x0 = s * A`,
+`x1 = s * B`, it gets a negative size at `s = -1`, and `.box()` with a negative
+size raises `Standard_DomainError` — a kernel error, not a mirror. Take `min`
+and `max` of the two.
 
 **`centered=(True, True, False)` on `.box()`** puts the bottom at Z = 0, so
 `.faces("<Z")` is the bed.
