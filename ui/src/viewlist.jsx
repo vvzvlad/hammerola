@@ -314,7 +314,8 @@ const settingsBox = (on) => 'width:15px;height:15px;border-radius:4px;flex:none;
  * and the Studio look are the model's canvas', so there the rows are drawn
  * `OFF`, in their place, as a bar button that does not apply is. `tabStrip` and `onTabStrip` are BuildPage's:
  * the strip of projects under the header is about the whole site, so that row
- * is live on every page.
+ * is live on every page, and out of service on a narrow window, where the
+ * header draws no strip (`tabsShown` in Header.jsx).
  *
  * `right:0` AND NOT `left:0`: Settings is the last button in the bar, so a card
  * measured from its left edge would hang out past the bar's end.
@@ -373,8 +374,8 @@ export function settingsCard(b) {
  *                link that takes the file) and Copy link for it, drawn outside
  *                the bar at the left end of the strip (`DocFile`), and with
  *                null not at all;
- *   the tools    `showTools` (false on a narrow window, which keeps the views
- *                and Fit), and each tool's style and handler: `measureBtnStyle`
+ *   the tools    `showTools` (false on a narrow window, which keeps the views,
+ *                Fit, AR and Settings), and each tool's style and handler: `measureBtnStyle`
  *                and `tMeasure`, `insetsBtnStyle` and `tInsets` (a KiCad
  *                design's inset mode), `commentBtnStyle` and `tComment`,
  *                `proposalBtnStyle` and `tProposal`, `fitBtnStyle` and
@@ -414,8 +415,8 @@ const BARE_CLASS = 'hmr-bare';
 const BAR_CSS = `.${TOOL_CLASS}{display:contents}`
   + `.${ICONS_CLASS} .${WORD_CLASS},.${BARE_CLASS} .${TOOL_CLASS}{display:none}`;
 // What the bar gives up, in order, until the views' control has its own width:
-// the words, then the tools with Fit's and AR's words back, as on a narrow
-// window (`showTools`), then those two words as well.
+// the words, then the tools with the words of Fit, AR and Settings back, as on
+// a narrow window (`showTools`), then those words as well.
 const BAR_STEPS = [[], [ICONS_CLASS], [BARE_CLASS], [BARE_CLASS, ICONS_CLASS]];
 
 /** The widest of `names` in `el`'s font, in pixels. */
@@ -568,16 +569,20 @@ function floatBar(b, menus) {
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1.5" y="4" width="13" height="9.5" rx="1.5" /><circle cx="8" cy="8.7" r="2.6" /></svg>
             {word('Frame')}
           </div>
-          {/* The `Add primitive` card's wrapper, for its reason. */}
-          <div style={css(RELATIVE)}>
-            <div onClick={b.tSettings} title="Settings" style={css(b.settingsBtnStyle)}>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><circle cx="8" cy="8" r="4.2" /><circle cx="8" cy="8" r="1.8" /><path d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.5 3.5l1.5 1.5M11 11l1.5 1.5M3.5 12.5L5 11M11 5l1.5-1.5" /></svg>
-              {word('Settings')}
-            </div>
-            {menus.settings}
-          </div>
         </div>
       )}
+      {/* Settings at every width, outside the tools: what it holds is about
+          this browser, a phone's as much as any, and a phone has no other way
+          to it. The `Add primitive` card's wrapper, for its reason; the card
+          hangs leftwards from the bar's right end, so it stays on a phone's
+          screen. */}
+      <div style={css(RELATIVE)}>
+        <div onClick={b.tSettings} title="Settings" style={css(b.settingsBtnStyle)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><circle cx="8" cy="8" r="4.2" /><circle cx="8" cy="8" r="1.8" /><path d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.5 3.5l1.5 1.5M11 11l1.5 1.5M3.5 12.5L5 11M11 5l1.5-1.5" /></svg>
+          {word('Settings')}
+        </div>
+        {menus.settings}
+      </div>
     </FloatBar>
   );
 }

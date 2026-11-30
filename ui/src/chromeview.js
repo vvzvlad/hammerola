@@ -331,17 +331,18 @@ export function chromeView(s, props, deps) {
     // model back opens over both.
     toolbarStyle: BAR_LAYER
       + (docOpen ? '18' : s.viewsOpen || s.opsOpen || s.settingsOpen ? '17' : '12'),
-    // At phone width the toolbar keeps the view tabs and Fit, the controls for
-    // looking at the model. Measure and Comment want a pointer and room to aim,
-    // Frame saves a PNG a phone has nowhere to put, the theme toggle is a
-    // preference; the dividers go with them.
+    // At phone width the toolbar keeps the view tabs, Fit and AR, the controls
+    // for looking at the model, and Settings, which is about this browser and
+    // has no other way in on a phone. Measure and Comment want a pointer and
+    // room to aim, Frame saves a PNG a phone has nowhere to put; the dividers
+    // go with them.
     //
     // Move is not on this strip but reads the same flag from its row in
     // `menuItems`: the same gesture wanting the same room.
     //
-    // None of these buttons opens a popover, so this narrows only the toolbar.
-    // Which popovers are clamped is asserted in `narrow.test.js`, not listed
-    // here.
+    // This flag changes only which buttons the toolbar draws; the cards they
+    // open are not clamped by it. Which popovers are clamped is asserted in
+    // `narrow.test.js`, not listed here.
     //
     // A document over the model takes none of them away: the bar is the same
     // on every page and over every view (`toolBar` in viewlist.jsx). The four
@@ -463,9 +464,11 @@ export function chromeView(s, props, deps) {
         writeStudio(!s.studio);
       } : undefined,
       // Whether the header draws its strip of projects: BuildPage's answer and
-      // door, since the header belongs to neither page (the theme's way).
+      // door, since the header belongs to neither page (the theme's way). Out
+      // of service on a narrow window, where the header draws no strip at all
+      // (`tabsShown` in Header.jsx).
       tabStrip: props.tabStrip,
-      onTabStrip: props.onTabStrip,
+      onTabStrip: narrow ? undefined : props.onTabStrip,
     }),
     // FIT AND FRAME ACT ON WHAT IS ON SCREEN: the model, or the document over
     // it through what its view told the page it can do (`docTools`, `onTools`

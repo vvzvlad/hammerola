@@ -244,16 +244,6 @@ describe('which layout the page comes up in', () => {
     expect(css(c.computed().toolbarStyle).zIndex).toBe('12')
   })
 
-  it('puts the Settings card away on the way in, for the same reason', () => {
-    const { change } = fakeMatchMedia(false)
-    const c = mounted()
-
-    c.state.settingsOpen = true
-    change(true)
-    expect(c.state.settingsOpen).toBe(false)
-    expect(css(c.computed().toolbarStyle).zIndex).toBe('12')
-  })
-
   it('takes nothing away on the way back out', () => {
     // The wide direction adds buttons rather than removing them, so there is
     // nothing to put away — and a reader who rotated back to find their tool
@@ -515,13 +505,14 @@ describe('the comment rail on a narrow window', () => {
 // -- the toolbar under the model ---------------------------------------------
 
 describe('the toolbar on a narrow window', () => {
-  it('keeps the two controls about looking at the model, and drops the rest', () => {
+  it('keeps the controls about looking at the model and Settings, and drops the rest', () => {
     const wide = texts(component().render())
     const narrow = texts(component({ narrow: true }).render())
 
     // The view tabs are the model's own views, and Fit is how a reader who has
-    // orbited into nowhere gets back.
-    for (const kept of ['assembled', 'Fit']) {
+    // orbited into nowhere gets back. Settings is about this browser, and a
+    // phone has no other way to it.
+    for (const kept of ['assembled', 'Fit', 'Settings']) {
       expect(wide).toContain(kept)
       expect(narrow).toContain(kept)
     }
@@ -547,9 +538,9 @@ describe('the toolbar on a narrow window', () => {
     expect(wide).not.toContain('Move part')
 
     // The theme is not one of them: it lives in the header, beside the
-    // comments, so it survives the narrow branch and the one preference on the
-    // page stays reachable at the width where a reader is most likely to want
-    // the dark one. The block below says WHERE it survives.
+    // comments, so it survives the narrow branch and stays reachable at the
+    // width where a reader is most likely to want the dark one. The block below
+    // says WHERE it survives.
     expect(themeControls({})).toHaveLength(1)
     expect(themeControls({ narrow: true })).toHaveLength(1)
   })
@@ -685,9 +676,11 @@ describe('the popovers that become a sheet on a narrow page', () => {
   // Containment 1, §3.2) — so a sheet there would clamp itself to the
   // toolbar's box and come up over the button that opened it. They need no clamp
   // either: the toolbar is centred on the bottom edge and on a narrow window
-  // holds the view button and Fit and nothing else — `Add primitive` is one of
-  // the ones `showTools` takes away — so 260px from the button's left
-  // edge is inside the window. `viewmenu.test.js` holds that one.
+  // holds the view button, Fit, AR and Settings and nothing else — `Add
+  // primitive` is one of the ones `showTools` takes away — so 260px from the
+  // view button's left edge is inside the window, and so is the Settings card,
+  // which hangs 190px leftwards from the bar's right end. `viewmenu.test.js`
+  // holds the view menu.
   const sheets = (over) => {
     const c = component(over)
     const v = c.computed()
@@ -897,6 +890,8 @@ describe('the bar short of room', () => {
     expect(seen()).toEqual([false, true, false, true])
     box.className = 'hmr-bare'
     expect(seen()).toEqual([true, true, false, false])
+    // Settings is outside the tools, so the bar short of room keeps it, as a narrow window does
+    expect(hidden(button('Settings'))).toBe(false)
     // a resize refits from the words: jsdom's zero widths leave the control its own
     refit()
     expect([box.className, seen()]).toEqual(['', [false, false, false, false]])

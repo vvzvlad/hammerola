@@ -549,8 +549,8 @@ describe('the page of a build with no model', () => {
     const TOOLS = ['Measure', 'Insets', 'Comment', 'Add primitive', 'Fit', 'Frame', 'Settings']
     const drawn = (extra) => texts(page('list.md', extra)).filter((word) => TOOLS.includes(word))
     expect(drawn({})).toEqual(TOOLS)
-    // a narrow window keeps the list and Fit, as the model's page does
-    expect(drawn({ narrow: true })).toEqual(['Fit'])
+    // a narrow window keeps the list, Fit and Settings, as the model's page does
+    expect(drawn({ narrow: true })).toEqual(['Fit', 'Settings'])
     // over a schematic's BOM, which has no file of its own: no Download, no Copy link
     const bom = { id: 'b.kicad_sch~bom', type: 'bom', name: 'b · BOM', file: 'b.kicad_sch', bytes: 1 }
     expect(docBar({ meta: META, doc: bom, base: '/b/', onPick: () => {} }).docHref).toBeNull()
@@ -719,6 +719,10 @@ describe('the shell', () => {
     }
     row('tabs').onClick(CLICK)
     expect(onTabStrip).toHaveBeenLastCalledWith(true)
+    // narrow, the header draws no strip, so the row is out of service
+    const narrowTabs = docBar({ meta: META, doc: META.documents[0], base: BASE, onPick: () => {}, narrow: true,
+      settings: shell.render().props.settings }).settingsRows.find((r) => r.key === 'tabs')
+    expect(narrowTabs.onClick).toBeUndefined()
 
     // The list opens upwards from the same bar, so it shuts the card, and the
     // header's toggles shut it through `closeMenus`.
