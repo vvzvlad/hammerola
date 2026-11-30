@@ -332,7 +332,7 @@ describe('View in AR, in a browser with AR Quick Look', () => {
     const [button] = arButtons(c)
     expect(texts(button)).toContain('AR')
     expect(typeof button.props.onClick).toBe('function')
-    // A phone's window is narrow, where the bar keeps only the views and Fit.
+    // A phone's window is narrow, where the bar keeps the views, Fit, AR and Settings.
     expect(arButtons(arPage({ narrow: true }))).toHaveLength(1)
   })
 

@@ -216,6 +216,15 @@ describe('the Settings card', () => {
     expect(onTabStrip).toHaveBeenLastCalledWith(false)
   })
 
+  it('puts Project tabs out of service on a narrow window, where the header draws no strip', () => {
+    // Settings stays in the bar on a phone, and a row whose tick changes
+    // nothing on screen is drawn grey there, as a button that does not apply is.
+    const onTabStrip = vi.fn()
+    const c = makeComponent(HammerolaViewer, { props: { tabStrip: false, onTabStrip }, state: { narrow: true } })
+    expect(css(row(c, 'tabs').style).pointerEvents).toBe('none')
+    expect(row(c, 'tabs').onClick).toBeUndefined()
+  })
+
   it('stays in service over a document, its rows about the model out of service there', () => {
     // The owner asked why the project tabs could not be switched over a
     // document: they are about the whole site. Retina, Perspective, Hover

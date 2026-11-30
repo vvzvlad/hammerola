@@ -1403,13 +1403,13 @@ export default class HammerolaViewer extends React.Component {
     this._mq = window.matchMedia ? window.matchMedia(NARROW) : null;
     if (this._mq) {
       this._narrow = (e) => (e.matches
-        // `opsOpen` AND `settingsOpen` GO WITH THE TOOL, and for the tool's
-        // own reason. Their cards are inside `showTools` and unmount on their
-        // own, but `toolbarStyle` reads the flags to raise the bar to z-17 over
-        // the composer: left standing, a narrow window wears a toolbar lifted
-        // for a menu that is not on screen, and the first click anywhere is
-        // spent putting it down again.
-        ? this.set({ narrow: true, tool: null, opsOpen: false, settingsOpen: false })
+        // `opsOpen` GOES WITH THE TOOL, and for the tool's own reason. Its card
+        // is inside `showTools` and unmounts on its own, but `toolbarStyle`
+        // reads the flag to raise the bar to z-17 over the composer: left
+        // standing, a narrow window wears a toolbar lifted for a menu that is
+        // not on screen, and the first click anywhere is spent putting it down
+        // again. `settingsOpen` stays: Settings is in the bar at every width.
+        ? this.set({ narrow: true, tool: null, opsOpen: false })
         : this.setState({ narrow: false }));
       this._mq.addEventListener('change', this._narrow);
     }

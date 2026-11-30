@@ -12,7 +12,7 @@
 // a KiCad design's menu (KicadView.jsx) opens the other member through the
 // same door a row does (`onPick`) — what the bar's Fit and Frame can do with it
 // (`tools`), and whether the window is narrow, which takes the bar down to the
-// list and Fit as on the model's page.
+// list, Fit and Settings as on the model's page.
 //
 // The document on screen is `?d=<id>` in the address, as a model's view is
 // `?v=<id>`; the default document — the first one not listed `hidden` — needs
@@ -104,7 +104,7 @@ const BAR = `${BAR_LAYER}18`;
  * DocumentView.jsx) and are out of service when it cannot; so is Insets, in
  * service over a KiCad schematic or board whose view hands `tools.insets`
  * (KicadView.jsx) and lit while its mode is on. A narrow window
- * keeps the list and Fit. AR, which only the model's page has, is not drawn
+ * keeps the list, Fit and Settings. AR, which only the model's page has, is not drawn
  * here. `onRename(doc)`, with the token, puts a pencil
  * before each row's name (`documentRows`). Pure.
  */
@@ -130,7 +130,9 @@ export function docBar({
     ...settingsView({
       open: settings.open, retina: settings.retina, perspective: settings.perspective,
       hoverHighlight: settings.hoverHighlight, studio: settings.studio,
-      tabStrip: settings.tabStrip, onTabStrip: settings.onTabStrip,
+      // Out of service narrow, as on the model's page: the header draws no
+      // strip there (`tabsShown` in Header.jsx).
+      tabStrip: settings.tabStrip, onTabStrip: narrow ? undefined : settings.onTabStrip,
     }),
     fitView: tools ? () => tools.fit() : undefined,
     fitBtnStyle: quietBtn(!tools),
@@ -218,10 +220,8 @@ export default class DocShell extends React.Component {
     this.mq = null;
     // Narrowing puts an armed tool down, as on the model's page: its button
     // leaves the bar, and a phone has no Escape to put it down with.
-    // The Settings card goes with its button, or the next widening brings it
-    // back open.
     this.onNarrow = (event) => this.setState(event.matches
-      ? { narrow: true, tool: null, settingsOpen: false } : { narrow: false });
+      ? { narrow: true, tool: null } : { narrow: false });
     // Back and Forward through the documents picked (`pick`): the entry's
     // document, read as the constructor reads it.
     this.onPop = (at) => this.set({ active: this.addressDoc(at) });
