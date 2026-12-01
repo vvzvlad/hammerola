@@ -26,8 +26,7 @@
 // `render()` are the real ones, and what they drew is read off the returned
 // element objects (ui/tests/eltree.js). The header over the page is its own
 // component (Header.jsx), built over the page by `headerOn` (component.js) and
-// read the same way. The arrangement is ui/tests/header.test.js's and
-// ui/tests/tabs.test.js's.
+// read the same way. The arrangement is ui/tests/header.test.js's.
 //
 // WHAT IS DELIBERATELY NOT HERE: the size of anything a finger has to hit. The
 // 24px tree row, the 24×24 eye and the 22×24 ghost do not change with the width
@@ -71,7 +70,7 @@ guardSubscribers()
  * knowing: it has no `window.matchMedia` at all — which is exactly the absence
  * the `window.matchMedia && …` idiom in both pages is written for, and which
  * the third case below asserts is survivable. So there is nothing
- * here to spy on and the property is installed, the way ui/tests/tabs.test.js
+ * here to spy on and the property is installed, the way ui/tests/store.test.js
  * installs a `localStorage`.
  */
 function fakeMatchMedia(matches) {
@@ -105,7 +104,7 @@ afterEach(() => {
  * callback would make that assertion unfalsifiable.
  */
 function component({ narrow = false, treeOpen = false, rail = null, tool = null,
-                     compare = false, token = 'sekrit' } = {}) {
+                     compare = false, ovOpen = false, token = 'sekrit' } = {}) {
   return makeComponent(HammerolaViewer, {
     setState: replaceState,
     sync: vi.fn(),
@@ -119,6 +118,7 @@ function component({ narrow = false, treeOpen = false, rail = null, tool = null,
       },
       tool,
       compare,
+      ovOpen,
       rail, menu: { id: null, x: 0, y: 0 },
       // A token by default, because half of what the header draws is hidden from
       // a viewer for a reason that has nothing to do with the width — and a
@@ -476,6 +476,14 @@ describe('the tree on a narrow window', () => {
     // row to open — on either width.
     expect(css(partsRow({ narrow: true, compare: true }).style).display).toBe('none')
     expect(css(partsRow({ compare: true }).style).display).toBe('none')
+  })
+
+  it('offers no row while the intersections are open, which are drawn with the tree shut', () => {
+    // The intersections panel stands where the tree does, as the comparison's.
+    expect(css(partsRow({ narrow: true, ovOpen: true }).style).display).toBe('none')
+    expect(css(partsRow({ ovOpen: true }).style).display).toBe('none')
+    expect(texts(component({ narrow: true, ovOpen: true }).render())).toContain('Intersections')
+    expect(texts(component({ ovOpen: true }).render())).toContain('Intersections')
   })
 })
 

@@ -29,6 +29,7 @@ import { installTools } from "./tools.js";
 import { installWheel, initialPointingDevice, setPointingDevice } from "./wheel.js";
 import { createOverlay } from "./overlay.js";
 import { createBeds, framedWithBeds } from "./beds.js";
+import { createZones, zoneFrame } from "./zones.js";
 import { createGizmo } from "./gizmo.js";
 import { createHandle } from "./handle.js";
 import { createPins } from "./pins.js";
@@ -89,6 +90,9 @@ const INITIAL_STATE = {
   // as anywhere else, and the joints have their sliders.
   jointDrag: false,
   pins: [],
+  // The intersections panel's geometry (zones.js): `{meshes, boxes}`, or null
+  // for none.
+  zones: null,
   camera: null,
   // Which kind of scene this is, informational only: nothing here branches on
   // it. A comparison (ui-brief block 9) arrives as an ordinary view document,
@@ -366,6 +370,7 @@ export class HmrViewport extends HTMLElement {
     this.rings = createRings(this);
     this.pins = createPins(this);
     this.beds = createBeds(this);
+    this.zones = createZones(this);
 
     setPointingDevice(this, initialPointingDevice(), false);
 
@@ -461,6 +466,7 @@ export class HmrViewport extends HTMLElement {
     if (this.rings) this.rings.destroy();
     if (this.pins) this.pins.destroy();
     if (this.beds) this.beds.destroy();
+    if (this.zones) this.zones.destroy();
     try {
       if (this.viewer) this.viewer.dispose();
     } catch (error) {
@@ -772,6 +778,7 @@ export class HmrViewport extends HTMLElement {
         this.rings.detach();
         this.pins.detach();
         this.beds.detach();
+        this.zones.detach();
         this.viewer.clear();
       }
       // The meta.json entry of the view being drawn, for its beds: none for a
@@ -801,6 +808,7 @@ export class HmrViewport extends HTMLElement {
       this.pins.attach(library.THREE);
       this.beds.attach(library.THREE);
       this.beds.setBeds(entry);
+      this.zones.attach(library.THREE);
       // Kept for the comment tool, which casts a ray at the picked part for the
       // exact normal under the click (`meshNormalAt` in tools.js).
       this.three = library.THREE;
@@ -1000,6 +1008,7 @@ export class HmrViewport extends HTMLElement {
     }
     // The comment arrows follow the list, and ask for the frame that draws them.
     this.pins.setPins(s.pins);
+    this.zones.setZones(s.zones);
     // The widgets are placed by the library's render pass (`scene3d.js`), so
     // `refresh` asks for a frame. The grip comes and goes with the cut; the
     // arrows/quads/dot and the rings with the Move tool and the selection.
@@ -1194,6 +1203,17 @@ export class HmrViewport extends HTMLElement {
       if (this.viewer && c && typeof this.viewer.setCameraLocationSettings === "function") {
         seatFrame(this, c, false);
       }
+    } catch (error) {
+      console.warn("camera", error);
+    }
+  }
+
+  /** Aim at the box `min`..`max` in the turn on screen (`zoneFrame` in
+   *  zones.js): the intersections panel framing the zone the reader picked. */
+  frameBox(min, max) {
+    try {
+      const frame = zoneFrame(internals(this.viewer), cameraState(this.viewer), min, max);
+      if (frame) standFrame(this.viewer, frame, true);
     } catch (error) {
       console.warn("camera", error);
     }

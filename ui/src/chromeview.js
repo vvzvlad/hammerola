@@ -21,6 +21,7 @@ import { format, fresh, viewParam } from './address.js';
 import { railView } from './comments.jsx';
 import { COMMENTABLE, docUrl } from './DocumentView.jsx';
 import { PAGE, buildPath, mb, shortId } from './hub.js';
+import { primitivesOn } from './features.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { BLANK_BOX, ELLIPSIS, INK, ON_ACCENT, btn, menuRow, tab } from './panelstyle.js';
 import { writeHoverHighlight, writePerspective, writeRetina, writeStudio } from './store.js';
@@ -387,7 +388,8 @@ export function chromeView(s, props, deps) {
     // fields.
     //
     // Hidden without a token, like Move and unlike Measure: everything the
-    // proposal produces is stored on the hub under that token.
+    // proposal produces is stored on the hub under that token. Hidden as well on
+    // a hub without ENABLE_PRIMITIVES (`primitivesOn`).
     //
     // Not disabled by a comparison, unlike the other three: `toolsOff` guards
     // tasks filed in the build's terms against a `/cmp/…` scene, and a body
@@ -403,7 +405,7 @@ export function chromeView(s, props, deps) {
       setState({ opsOpen: !s.opsOpen, viewsOpen: false, settingsOpen: false, menu: null });
       shutHeader();
     }),
-    proposalBtnStyle: btn(s.opsOpen, viewer, !!docOpen),
+    proposalBtnStyle: btn(s.opsOpen, viewer || !primitivesOn(), !!docOpen),
     // The card, drawn like the view switcher's: upwards from the button, no
     // `z-index` (the toolbar is its own stacking context), and no sheet on a
     // narrow window (`showTools` hides the button there, and a `fixed` child of
@@ -422,35 +424,35 @@ export function chromeView(s, props, deps) {
     // SETTINGS, BUILT EXACTLY AS `Add primitive` IS — a flag of the page's, a
     // `stop()`ed toggle that shuts the other menus, a card measured upwards,
     // `rootClick`/Escape to dismiss — and SHOWN WITHOUT A TOKEN: what it holds
-    // is about this browser rather than about the model. In service under a
-    // document too, its rows the documents page's (`settingsView` in
-    // viewlist.jsx).
-    tSettings: stop(() => {
+    // is about this browser rather than about the model. Out of service under
+    // a document, as on the documents page (`docBar` in DocShell.jsx): every
+    // row is about the model's canvas, which the document covers, so the card
+    // is not drawn there either.
+    tSettings: docOpen ? undefined : stop(() => {
       setState({ settingsOpen: !s.settingsOpen, viewsOpen: false, opsOpen: false, menu: null });
       shutHeader();
     }),
-    settingsBtnStyle: btn(s.settingsOpen, false, false),
+    settingsBtnStyle: btn(s.settingsOpen && !docOpen, false, !!docOpen),
     ...settingsView({
-      open: s.settingsOpen,
+      open: s.settingsOpen && !docOpen,
       // The renderer's pixel ratio (viewport/element.js). Remembered per
       // browser, like the screen it is about; the viewport hears it through
-      // `sync`, which `set` runs. Out of service under a document, which
-      // covers the canvas it is about.
+      // `sync`, which `set` runs.
       retina: s.retina,
-      onRetina: docOpen ? undefined : () => {
+      onRetina: () => {
         set({ retina: !s.retina });
         writeRetina(!s.retina);
       },
       // The camera (viewport/element.js), remembered and heard the same way.
       perspective: s.perspective,
-      onPerspective: docOpen ? undefined : () => {
+      onPerspective: () => {
         set({ perspective: !s.perspective });
         writePerspective(!s.perspective);
       },
       // The tint of the face under the cursor (viewport/element.js),
       // remembered and heard the same way.
       hoverHighlight: s.hoverHighlight,
-      onHoverHighlight: docOpen ? undefined : () => {
+      onHoverHighlight: () => {
         set({ hoverHighlight: !s.hoverHighlight });
         writeHoverHighlight(!s.hoverHighlight);
       },
@@ -463,12 +465,6 @@ export function chromeView(s, props, deps) {
         set({ studio: !s.studio });
         writeStudio(!s.studio);
       } : undefined,
-      // Whether the header draws its strip of projects: BuildPage's answer and
-      // door, since the header belongs to neither page (the theme's way). Out
-      // of service on a narrow window, where the header draws no strip at all
-      // (`tabsShown` in Header.jsx).
-      tabStrip: props.tabStrip,
-      onTabStrip: narrow ? undefined : props.onTabStrip,
     }),
     // FIT AND FRAME ACT ON WHAT IS ON SCREEN: the model, or the document over
     // it through what its view told the page it can do (`docTools`, `onTools`

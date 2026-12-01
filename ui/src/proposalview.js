@@ -20,6 +20,7 @@ import {
   addNode, bodies, emptyProposal, firstFree, removeNode, updateNode,
 } from './proposal.js';
 import { MONO } from './style.jsx';
+import { primitivesOn } from './features.js';
 import { HOLDABLE, markMenu } from './longpress.js';
 
 export function proposalView(s, deps) {
@@ -33,8 +34,8 @@ export function proposalView(s, deps) {
     toggleProposalEye, toggleMoveEye, removeProposal,
   } = deps;
 
-  // `|| emptyProposal()`, like `openTabs`'s `|| []` in Header.jsx: tests in
-  // ui/tests spell the state out by hand and may omit the field.
+  // `|| emptyProposal()`: tests in ui/tests spell the state out by hand and
+  // may omit the field.
   const doc = s.proposal || emptyProposal();
   // The move nodes whose own eye is shut — page state, not the document's (see
   // `movesOff` in the page).
@@ -513,11 +514,13 @@ export function proposalView(s, deps) {
       proposalHeadName: PROPOSAL_BRANCH,
       proposalHeadNameStyle: `white-space:nowrap;padding-right:4px;font:600 12px ${MONO};color:var(--text)`,
       // Deletes the whole thing — the record on the hub and the document on the
-      // page. It asks first; see `removeProposal`.
+      // page; on a hub without ENABLE_PRIMITIVES only the page's moved parts. It
+      // asks first where the hub is touched; see `removeProposal`.
       proposalRemove: stop(() => removeProposal().catch((error) => {
         console.error('proposal', error);
       })),
-      proposalRemoveTitle: 'delete the whole proposal, here and on the hub',
+      proposalRemoveTitle: primitivesOn() ? 'delete the whole proposal, here and on the hub'
+                                          : 'clear the moved parts on this page',
       // How many statements are in it, where a parts-tree group carries its
       // count.
       proposalCount: String(doc.nodes.length),
