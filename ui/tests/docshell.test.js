@@ -545,7 +545,7 @@ describe('the page of a build with no model', () => {
       .toHaveLength(1)
   })
 
-  it('draws the model\'s bar, the tools about a model out of service, Fit and Frame live where the view can, Settings live', async () => {
+  it('draws the model\'s bar, the tools about a model and Settings out of service, Fit and Frame live where the view can', async () => {
     const TOOLS = ['Measure', 'Insets', 'Comment', 'Add primitive', 'Fit', 'Frame', 'Settings']
     const drawn = (extra) => texts(page('list.md', extra)).filter((word) => TOOLS.includes(word))
     expect(drawn({})).toEqual(TOOLS)
@@ -560,11 +560,11 @@ describe('the page of a build with no model', () => {
     const off = (values, key) => css(values[key]).pointerEvents === 'none'
     const KEYS = ['measureBtnStyle', 'insetsBtnStyle', 'commentBtnStyle', 'proposalBtnStyle', 'fitBtnStyle',
       'frameBtnStyle', 'settingsBtnStyle']
-    expect(KEYS.map((key) => off(bar({}), key))).toEqual([true, true, true, true, true, true, false])
+    expect(KEYS.map((key) => off(bar({}), key))).toEqual([true, true, true, true, true, true, true])
     const blob = new Blob(['png'], { type: 'image/png' })
     const tools = { fit: vi.fn(), frame: vi.fn(async () => blob) }
     const live = bar({ tools })
-    expect(KEYS.map((key) => off(live, key))).toEqual([true, true, true, true, false, false, false])
+    expect(KEYS.map((key) => off(live, key))).toEqual([true, true, true, true, false, false, true])
     // Insets where the view hands them (a KiCad design's, KicadView.jsx), lit while the mode is on
     const insets = { on: true, toggle: vi.fn() }
     const kicad = bar({ tools: { ...tools, insets } })
@@ -695,43 +695,14 @@ describe('the shell', () => {
     expect(shell.render().props.active).toBe('report.pdf')
   })
 
-  it('opens Settings, its rows about a model out of service and Project tabs handed up to BuildPage', () => {
-    // The owner asked why the project tabs could not be switched here: they
-    // are about the whole site. Retina, Perspective, Hover highlight and
-    // Studio mode are about a model's canvas, and this page has none.
+  it('draws Settings out of service, with no card: every row of it is about a model\'s canvas', () => {
     mount('')
-    const onTabStrip = vi.fn()
-    shell.props = { ...shell.props, tabStrip: false, onTabStrip }
-    const CLICK = { stopPropagation() {} }
-    const bar = () => docBar({ meta: META, doc: META.documents[0], base: BASE, onPick: () => {},
-      settings: shell.render().props.settings })
-    const row = (key) => bar().settingsRows.find((r) => r.key === key)
-
-    expect(css(bar().settingsMenuStyle).display).toBe('none')
-    bar().tSettings(CLICK)
-    expect(css(bar().settingsMenuStyle).display).toBe('block')
-    expect(texts(DocPage(shell.render().props)))
-      .toEqual(expect.arrayContaining(['Retina resolution', 'Perspective', 'Hover highlight', 'Studio mode',
-        'Project tabs']))
-    for (const key of ['retina', 'perspective', 'hover', 'studio']) {
-      expect(css(row(key).style).pointerEvents).toBe('none')
-      expect(row(key).onClick).toBeUndefined()
-    }
-    row('tabs').onClick(CLICK)
-    expect(onTabStrip).toHaveBeenLastCalledWith(true)
-    // narrow, the header draws no strip, so the row is out of service
-    const narrowTabs = docBar({ meta: META, doc: META.documents[0], base: BASE, onPick: () => {}, narrow: true,
-      settings: shell.render().props.settings }).settingsRows.find((r) => r.key === 'tabs')
-    expect(narrowTabs.onClick).toBeUndefined()
-
-    // The list opens upwards from the same bar, so it shuts the card, and the
-    // header's toggles shut it through `closeMenus`.
-    shell.render().props.onToggle(CLICK)
-    expect([shell.state.viewsOpen, shell.state.settingsOpen]).toEqual([true, false])
-    bar().tSettings(CLICK)
-    expect([shell.state.viewsOpen, shell.state.settingsOpen]).toEqual([false, true])
-    shell.closeMenus()
-    expect(shell.state.settingsOpen).toBe(false)
+    const bar = docBar({ meta: META, doc: META.documents[0], base: BASE, onPick: () => {} })
+    expect(css(bar.settingsBtnStyle).pointerEvents).toBe('none')
+    expect(bar.tSettings).toBeUndefined()
+    const tree = DocPage(shell.render().props)
+    expect(texts(tree)).toContain('Settings')
+    expect(texts(tree)).not.toContain('Retina resolution')
   })
 
   it('holds only the open document, which a row of the design\'s menu moves across a design', () => {
@@ -740,8 +711,7 @@ describe('the shell', () => {
     shell = new DocShell({ meta: WITH_KICAD, ...DOORS() })
     shell.setState = (patch) => Object.assign(shell.state, patch)
     expect(shell.state).toEqual({
-      active: SCHEMATIC.id, viewsOpen: false, settingsOpen: false, retina: true, perspective: false,
-      hoverHighlight: false, studio: false, tools: null,
+      active: SCHEMATIC.id, viewsOpen: false, tools: null,
       narrow: false, ...AT_REST,
     })
     // the door a row of the menu on the schematic opens the board through
@@ -1035,12 +1005,11 @@ describe('comments on the page of a build with no model', () => {
     const kids = [].concat(el.props.children)
     return kids.some((kid) => kid && kid.props && kid.props.title === 'Menu') ? kids : undefined
   })
-  it('is under the header the model\'s page has: the status, Files, the token, Comments, the theme and the tabs', () => {
+  it('is under the header the model\'s page has: the status, Files, the token, Comments and the theme', () => {
     const shell = opened()
-    const tabs = [{ pid: 'docs0001', title: 'Shopping', seen: 2 }, { pid: 'other', title: 'Other', seen: 1 }]
-    const h = headerOn(shell, { props: { tabStrip: true }, state: { tabs } })
+    const h = headerOn(shell)
     expect(texts(h.render())).toEqual(expect.arrayContaining(['hammerola', BUILD.title, 'abc123', 'pinned build',
-      'Files', 'Editing on', 'Shopping', 'Other']))
+      'Files', 'Editing on']))
     // the theme and the comments are icons, named by their tooltips
     expect(titles(h.render())).toEqual(expect.arrayContaining(['Comments', h.view().themeTitle]))
     expect(menus(h.render())).toEqual([])

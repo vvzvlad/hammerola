@@ -121,8 +121,8 @@ import { rowMenu } from './rowmenu.js';
 // declaration a row needs for iOS to let it through and the mark a handler
 // leaves when it opened the menu.
 import { HOLDABLE, installLongPress, markMenu } from './longpress.js';
-// And the chrome round the model: the header, the token control, the tab strip,
-// the view switcher and the floating toolbar.
+// And the chrome round the model: the header, the token control, the view
+// switcher and the floating toolbar.
 import { chromeView } from './chromeview.js';
 // And one of the build's documents, laid over the model when it is chosen in
 // the view list; drawn as the documents page draws it.
@@ -4396,9 +4396,8 @@ export default class HammerolaViewer extends React.Component {
    */
   saveProposal(doc) {
     clearTimeout(this._proposalSave);
-    // UNDEFINED IS READ AS NULL HERE, for the reason `openTabs` in `computed()`
-    // carries its `|| []`: every test file in ui/tests spells the state out by
-    // hand, and a fixture written before this field existed has to be a page
+    // UNDEFINED IS READ AS NULL HERE: every test file in ui/tests spells the
+    // state out by hand, and a fixture written before this field existed has to be a page
     // that does not write rather than one that does.
     const held = this.state.proposalHeld;
     if (held === null || held === undefined || !this.state.token) return;
@@ -5968,7 +5967,7 @@ export default class HammerolaViewer extends React.Component {
                     ))}
                   </div>
                 ),
-                // The card both pages draw (`settingsView` in viewlist.jsx).
+                // The Settings card (`settingsView` in viewlist.jsx), this page's only.
                 settings: settingsCard(v),
               })}
             </div>

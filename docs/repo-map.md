@@ -544,17 +544,13 @@
   and under it the page the build has, `HammerolaViewer.jsx` or, for
   `"kind": "documents"`, `DocShell.jsx`. It holds what belongs to neither: the
   build on screen (the model's page reports its load and a swap in place,
-  `onBuild`), the token, the theme, whether the header draws its tab strip
-  (`tabStrip`, flipped by either page's Settings card through
-  `onTabStrip`), the variant's `builds.json` read under the token, the
-  rename window and the Files window (`files.jsx`); the token, the theme, the strip's switch and the list go down
-  to both as props
+  `onBuild`), the token, the theme, the variant's `builds.json` read under
+  the token, the rename window and the Files window (`files.jsx`); the token,
+  the theme and the list go down to both as props
 - `ui/src/Header.jsx` — the header over both pages: the mark, the title, the
   variants, the revision picker, the build's status, Files (opens the Files
   window, `onFiles`), the token's Save and Remove, Comments and the
-  theme, folded into one menu on a narrow window, and under it the tab strip of
-  the projects this browser has been in (`rememberTab` on the build's
-  arrival), drawn only while Settings' "Project tabs" is on. What it says of
+  theme, folded into one menu on a narrow window. What it says of
   the page it reads from the page's `headerParts()`; the two shut each other's
   menus (`shutHeader`, `shutPage`). `headerView` is its values, pure
 - `ui/src/files.jsx` — the Files window BuildPage draws over either page
@@ -603,8 +599,7 @@
 - `ui/src/headmenu.jsx` — the header's menu on a narrow window: a button at
   the right end of the row and a card under it whose rows are the header's
   controls (`headMenu`, `headRow`); `Header.jsx` says which rows, and a page
-  adds its own (`menuRows` of `headerParts`: Parts on the model's page). The
-  tab strip is not drawn on a narrow window
+  adds its own (`menuRows` of `headerParts`: Parts on the model's page)
 - `ui/src/DocShell.jsx` — the page of a build with no model
   (`"kind": "documents"`): `BuildPage.jsx` mounts it under the header instead
   of `HammerolaViewer.jsx`. The document, and the model page's bar
@@ -623,8 +618,8 @@
   views in it: `toolBar` (the views, then Measure, Comment, Add primitive, Fit,
   on the model's page in a browser with AR Quick Look or WebXR AR (Chrome on
   Android) `AR` (`arBtn`, see `ui/src/ar.js`), Frame, Settings, a tool that
-  does not apply drawn out of service; the Settings card both pages open,
-  `settingsView` and `settingsCard`; with a
+  does not apply drawn out of service, Settings among them where no model is
+  on screen; the Settings card, `settingsView` and `settingsCard`; with a
   document open, `DocFile` on the strip to the bar's left: Download and Copy
   link of its file, in words where they fit beside the centred bar and as icons
   where not), the button

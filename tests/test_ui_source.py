@@ -1097,28 +1097,6 @@ def test_every_localstorage_access_is_guarded():
                 f"{path.name}:{number + 1} touches localStorage outside a try")
 
 
-def test_a_project_reaches_the_tab_strip_from_exactly_one_place():
-    """Exactly one `rememberTab(` call, the header's: the arrival is what the
-    strip records.
-
-    `ui/tests/tabs.test.js` drives the header's arrival and holds the recording
-    itself; it cannot see a second caller. The revision switch and the poll
-    refresh also replace `meta`, but recording there would refresh the stamp of a
-    reader who never left, and the stamp is the eviction's only input, so the
-    wrong tab would be evicted silently. Every interface file but store.js,
-    which defines it.
-    """
-    callers = {path.name: strip_comments(read(path)).count("rememberTab(")
-               for path in INTERFACE_FILES if path.name != "store.js"}
-    callers = {name: count for name, count in callers.items() if count}
-    assert callers == {"Header.jsx": 1}, (
-        f"the interface records a tab from {callers}, not once in Header.jsx. "
-        "The strip is filled on arrival — where the project is first NAMED — and a "
-        "second caller on a path that merely replaces `meta` refreshes the "
-        "stamp of a reader who has not gone anywhere, which silently reorders "
-        "what gets evicted")
-
-
 # -- the arrangement of the project list -------------------------------------
 #
 # The four key sets that must agree (`PROJECT_SORTS` / `PROJECT_VIEWS` in

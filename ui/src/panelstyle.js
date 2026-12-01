@@ -71,7 +71,7 @@ export function popover({
 
 /**
  * A CHOSEN PILL, and the one visual answer to "this is the one you are on".
- * The build page's view switcher, its tab strip, the comparison's three modes
+ * The build page's view switcher, the comparison's three modes
  * and the front page's sort and view pickers all say it this way; TAB_ON and
  * TAB_OFF below are the two halves, spent separately by the two controls that
  * draw a pill of a different size round them.

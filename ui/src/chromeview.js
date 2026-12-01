@@ -422,35 +422,35 @@ export function chromeView(s, props, deps) {
     // SETTINGS, BUILT EXACTLY AS `Add primitive` IS — a flag of the page's, a
     // `stop()`ed toggle that shuts the other menus, a card measured upwards,
     // `rootClick`/Escape to dismiss — and SHOWN WITHOUT A TOKEN: what it holds
-    // is about this browser rather than about the model. In service under a
-    // document too, its rows the documents page's (`settingsView` in
-    // viewlist.jsx).
-    tSettings: stop(() => {
+    // is about this browser rather than about the model. Out of service under
+    // a document, as on the documents page (`docBar` in DocShell.jsx): every
+    // row is about the model's canvas, which the document covers, so the card
+    // is not drawn there either.
+    tSettings: docOpen ? undefined : stop(() => {
       setState({ settingsOpen: !s.settingsOpen, viewsOpen: false, opsOpen: false, menu: null });
       shutHeader();
     }),
-    settingsBtnStyle: btn(s.settingsOpen, false, false),
+    settingsBtnStyle: btn(s.settingsOpen && !docOpen, false, !!docOpen),
     ...settingsView({
-      open: s.settingsOpen,
+      open: s.settingsOpen && !docOpen,
       // The renderer's pixel ratio (viewport/element.js). Remembered per
       // browser, like the screen it is about; the viewport hears it through
-      // `sync`, which `set` runs. Out of service under a document, which
-      // covers the canvas it is about.
+      // `sync`, which `set` runs.
       retina: s.retina,
-      onRetina: docOpen ? undefined : () => {
+      onRetina: () => {
         set({ retina: !s.retina });
         writeRetina(!s.retina);
       },
       // The camera (viewport/element.js), remembered and heard the same way.
       perspective: s.perspective,
-      onPerspective: docOpen ? undefined : () => {
+      onPerspective: () => {
         set({ perspective: !s.perspective });
         writePerspective(!s.perspective);
       },
       // The tint of the face under the cursor (viewport/element.js),
       // remembered and heard the same way.
       hoverHighlight: s.hoverHighlight,
-      onHoverHighlight: docOpen ? undefined : () => {
+      onHoverHighlight: () => {
         set({ hoverHighlight: !s.hoverHighlight });
         writeHoverHighlight(!s.hoverHighlight);
       },
@@ -463,12 +463,6 @@ export function chromeView(s, props, deps) {
         set({ studio: !s.studio });
         writeStudio(!s.studio);
       } : undefined,
-      // Whether the header draws its strip of projects: BuildPage's answer and
-      // door, since the header belongs to neither page (the theme's way). Out
-      // of service on a narrow window, where the header draws no strip at all
-      // (`tabsShown` in Header.jsx).
-      tabStrip: props.tabStrip,
-      onTabStrip: narrow ? undefined : props.onTabStrip,
     }),
     // FIT AND FRAME ACT ON WHAT IS ON SCREEN: the model, or the document over
     // it through what its view told the page it can do (`docTools`, `onTools`
