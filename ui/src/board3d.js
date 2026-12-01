@@ -430,6 +430,19 @@ export function frameBox(THREE, box, direction, fov, aspect, margin, least = 0) 
   };
 }
 
+/**
+ * Whether the board stands between the part `box` and a camera looking along
+ * `-direction` (a unit vector from the part to the camera): the part's middle
+ * is on one side of the middle of the laminate, whose heights are `surface`
+ * (`{ top, bottom }`; glTF is Y-up and the board lies flat), and the camera on
+ * the other. A laminate the model does not have leaves both comparisons false.
+ */
+export function behindBoard(box, direction, surface) {
+  const middle = (surface.top + surface.bottom) / 2;
+  const part = (box.min.y + box.max.y) / 2;
+  return part < middle ? direction.y > 0 : part > middle && direction.y < 0;
+}
+
 /** Free what a model holds: its geometries and materials, the lit copies too. */
 export function disposeModel(model) {
   const held = new Set();
