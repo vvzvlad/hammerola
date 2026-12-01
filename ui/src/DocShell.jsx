@@ -56,11 +56,8 @@ import { dropStaleFocus, feedView } from './feedview.js';
 import { buildKey, buildPath, PAGE, pageVariant } from './hub.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { btn, TOAST_MS, toastStyle } from './panelstyle.js';
-import { readHoverHighlight, readPerspective, readRetina, readStudio } from './store.js';
 import { css, FONTS, NARROW, PAGE_BG, PAGE_FG, SANS } from './style.jsx';
-import {
-  BAR_LAYER, DOC_LAYER, documentRows, quietBtn, savePng, settingsCard, settingsView, toolBar,
-} from './viewlist.jsx';
+import { BAR_LAYER, DOC_LAYER, documentRows, quietBtn, savePng, toolBar } from './viewlist.jsx';
 
 /** What a build with no model says it is, in meta.json's `kind`. The hub
  *  spells it `render.DOCUMENTS_KIND` (tests/test_documents.py compares). */
@@ -93,10 +90,9 @@ const BAR = `${BAR_LAYER}18`;
  * neither. Add primitive, about a model, is out of service, as it is over a
  * document there; so is Measure, but over a KiCad board, whose view hands
  * `tools.measure` (KicadView.jsx): there it flips the board's measure mode
- * (`onMeasure`) and is lit while the mode is on. Settings is in service: `settings` holds its
- * flag and toggle (`open`, `onToggle`) and its rows' answers (`settingsView` in
- * viewlist.jsx); with no model here its Retina, Perspective, Hover highlight
- * and Studio mode rows are out of service, as they are over a document there. Comment is in service over a
+ * (`onMeasure`) and is lit while the mode is on. Settings, whose every row is
+ * about a model's canvas, is out of service, as it is over a document there.
+ * Comment is in service over a
  * document that takes a comment (`COMMENTABLE`), lit while armed (`tool`) and
  * armed or put down by `onComment`; Comment and Add primitive are hidden from
  * a reader without a token (`viewer`), as they are there; Fit and Frame act on
@@ -110,7 +106,6 @@ const BAR = `${BAR_LAYER}18`;
  */
 export function docBar({
   meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure, onRename,
-  settings = {},
 }) {
   const measure = (tools && tools.measure) || null;
   return {
@@ -125,15 +120,7 @@ export function docBar({
     tComment: onComment,
     commentBtnStyle: btn(tool === 'comment', viewer, !COMMENTABLE.has(doc.type)),
     proposalBtnStyle: btn(false, viewer, true),
-    tSettings: settings.onToggle,
-    settingsBtnStyle: btn(!!settings.open, false, false),
-    ...settingsView({
-      open: settings.open, retina: settings.retina, perspective: settings.perspective,
-      hoverHighlight: settings.hoverHighlight, studio: settings.studio,
-      // Out of service narrow, as on the model's page: the header draws no
-      // strip there (`tabsShown` in Header.jsx).
-      tabStrip: settings.tabStrip, onTabStrip: narrow ? undefined : settings.onTabStrip,
-    }),
+    settingsBtnStyle: btn(false, false, true),
     fitView: tools ? () => tools.fit() : undefined,
     fitBtnStyle: quietBtn(!tools),
     // No toast for it: a frame that is not there saves nothing.
@@ -156,16 +143,16 @@ export function docBar({
  * ref the composer's textarea is focused through (`box`); with none the page
  * draws no comments. `toast` is what the toast says, or null.
  * `onRename(subject)`, with the token, is what the pencil on a document's row
- * asks to rename (`{kind, id, name}`, rename.jsx). `settings` is `docBar`'s.
+ * asks to rename (`{kind, id, name}`, rename.jsx).
  */
 export function DocPage({
   meta, active, base, onPick, viewsOpen, onToggle, onClose, narrow, viewer, tools, onTools,
-  tool, onComment, onMeasure, comments, toast, onRename, settings,
+  tool, onComment, onMeasure, comments, toast, onRename,
 }) {
   const doc = pickDocument(meta.documents, active);
   const renameDoc = onRename && ((one) => onRename({ kind: 'document', id: one.id, name: one.name }));
   const bar = docBar({ meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure,
-    onRename: renameDoc, settings });
+    onRename: renameDoc });
   return (
     <div onClick={onClose} style={{ ...css(SHELL), ...FONTS }}>
       <div style={css(BODY)}>
@@ -176,7 +163,7 @@ export function DocPage({
           {/* Over the document, under the bar, as on the model's page. */}
           {comments && composerCard(comments, comments.box)}
           <div style={css(BAR)}>
-            {toolBar(bar, { settings: settingsCard(bar) })}
+            {toolBar(bar)}
           </div>
           <div style={css(toastStyle(!!toast))}>{toast}</div>
         </div>
@@ -196,11 +183,7 @@ export default class DocShell extends React.Component {
     // the default one where it has none: what is open.
     this.addressDoc = (at) => pickDocument(this.props.meta.documents, at.doc).id;
     this.state = {
-      // The Retina, Perspective, Hover highlight and Studio mode answers are
-      // read once: their rows are out of service here, so nothing on this page
-      // changes them.
-      active: this.addressDoc(parse()), viewsOpen: false, settingsOpen: false, retina: readRetina(),
-      perspective: readPerspective(), hoverHighlight: readHoverHighlight(), studio: readStudio(), tools: null,
+      active: this.addressDoc(parse()), viewsOpen: false, tools: null,
       // Read at once and kept current (`componentDidMount`), as the model's
       // page keeps its own.
       narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
@@ -399,9 +382,9 @@ export default class DocShell extends React.Component {
   }
 
   /** The page's menus a toggle of the header shuts (Header.jsx): the list of
-   *  documents and the Settings card. */
+   *  documents. */
   closeMenus() {
-    if (this.state.viewsOpen || this.state.settingsOpen) this.setState({ viewsOpen: false, settingsOpen: false });
+    if (this.state.viewsOpen) this.setState({ viewsOpen: false });
   }
 
   /** What the header says of this page and does through it (Header.jsx): the
@@ -434,28 +417,12 @@ export default class DocShell extends React.Component {
                     tools={this.state.tools} onTools={this.onTools} viewsOpen={this.state.viewsOpen}
                     onToggle={(e) => {
                       e.stopPropagation();
-                      this.setState({ viewsOpen: !this.state.viewsOpen, settingsOpen: false });
+                      this.setState({ viewsOpen: !this.state.viewsOpen });
                       this.props.shutHeader();
                     }}
                     onClose={() => {
                       this.closeMenus();
                       this.props.shutHeader();
-                    }}
-                    settings={{
-                      open: this.state.settingsOpen,
-                      // The list and Settings open upwards from buttons on
-                      // one bar: two at once would overlap.
-                      onToggle: (e) => {
-                        e.stopPropagation();
-                        this.setState({ settingsOpen: !this.state.settingsOpen, viewsOpen: false });
-                        this.props.shutHeader();
-                      },
-                      retina: this.state.retina,
-                      perspective: this.state.perspective,
-                      hoverHighlight: this.state.hoverHighlight,
-                      studio: this.state.studio,
-                      tabStrip: this.props.tabStrip,
-                      onTabStrip: this.props.onTabStrip,
                     }}
                     tool={this.state.tool} onComment={this.onComment} onMeasure={this.onMeasure}
                     comments={this.comments()} toast={this.state.toast}

@@ -130,8 +130,8 @@ symptom otherwise is a green gate and a 404 in the browser.
 
 `src/BuildPage.jsx` is the build page's root, which `src/main.jsx` mounts: the
 header, `src/Header.jsx` — the title, the variants, the revision picker,
-Files, the token, Comments, the theme and the tab strip — over the page the
-build has, and the token, the theme, whether the header draws its tab strip,
+Files, the token, Comments and the theme — over the page the
+build has, and the token, the theme,
 `builds.json`, the rename window and the Files window (`src/files.jsx`: the
 revision's files as a tree, each opened in a pane — text in CodeMirror from the
 lazy `src/editor/`, images, PDFs — and on the newest revision edited into a

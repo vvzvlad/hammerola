@@ -1,11 +1,10 @@
 // The header over every build page: the mark, the title, the variants, the
 // revision, the status, Files, the token, Comments and the theme — one
-// menu on a narrow window — and under it the strip of the projects this
-// browser has been in. BuildPage.jsx draws it over the model's page
+// menu on a narrow window. BuildPage.jsx draws it over the model's page
 // (HammerolaViewer.jsx) or the documents page (DocShell.jsx); it belongs to
 // neither. It reads the page at render (`parts()`, the page's `headerParts()`),
 // and a page that changed has BuildPage draw it again (`onHeader`). Its own
-// state is its menus, the variants, the tabs and the width; the rest are
+// state is its menus, the variants and the width; the rest are
 // BuildPage's props. A toggle here shuts the page's menus (`shutPage`, the
 // page's `closeMenus()`); the page shuts these through `shut()`
 // (`shutHeader`); a click on the header that nothing stopped shuts both, and
@@ -16,14 +15,14 @@ import React from 'react';
 import { brandName } from './brand.js';
 import { COMMENT_ICON, commentsButton } from './comments.jsx';
 import { headMenu, headRow } from './headmenu.jsx';
-import { PAGE, isPointerPage, loadVariants, pageVariant, projectUrl } from './hub.js';
+import { PAGE, isPointerPage, loadVariants, pageVariant } from './hub.js';
 import {
-  ACCENT_BTN, ELLIPSIS, HEADER_BAR, HEADER_RULE, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover, tab,
+  ACCENT_BTN, HEADER_BAR, HEADER_RULE, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover,
 } from './panelstyle.js';
 import { Pencil, RENAME_HOST } from './rename.jsx';
 import { revisionView } from './revisionview.js';
 import { revisionHead, revisionPicker, revisionRow } from './revisions.jsx';
-import { clearToken, forgetTab, readTabs, rememberTab, writeToken } from './store.js';
+import { clearToken, writeToken } from './store.js';
 import { css, Mark, MONO, NARROW, SANS } from './style.jsx';
 import { VariantSwitch, variantChoices } from './variants.jsx';
 
@@ -47,14 +46,14 @@ export const SHUT = { variantsOpen: false, headMenu: false, tokenPop: false, rev
 
 /**
  * The header's values. `s` is its state (`Header`), `p` what it is drawn from:
- * `meta`, `token`, `theme`, `tabStrip` and `builds` (BuildPage's) and `parts`
+ * `meta`, `token`, `theme` and `builds` (BuildPage's) and `parts`
  * (the page's `headerParts()`).
  * `act` holds its doors: `stop`, `setState`, `shutPage`, `onToken(token)`,
- * `onTheme(theme)`, `onRename(subject)`, `closeTab(pid)`, `onFiles()`.
+ * `onTheme(theme)`, `onRename(subject)`, `onFiles()`.
  */
 export function headerView(s, p, act) {
-  const { meta, token, theme, tabStrip, parts } = p;
-  const { stop, setState, shutPage, onToken, onTheme, onRename, closeTab, onFiles } = act;
+  const { meta, token, theme, parts } = p;
+  const { stop, setState, shutPage, onToken, onTheme, onRename, onFiles } = act;
   const viewer = !token;
   const narrow = !!s.narrow;
   const variant = pageVariant(PAGE, meta);
@@ -113,7 +112,6 @@ export function headerView(s, p, act) {
   });
 
   const comments = parts.comments || null;
-  const openTabs = s.tabs || [];
 
   return {
     // `min-height` rather than `height`, and it wraps: with a long title the row
@@ -251,43 +249,11 @@ export function headerView(s, p, act) {
       : 'the whole interface is light — click for dark',
     themeBtnStyle: btn(false) + ';border:1px solid var(--line);background:var(--card-bg)',
     toggleTheme: () => onTheme(theme === 'dark' ? 'light' : 'dark'),
-
-    // -- the strip under the header: the projects this browser has been in.
-    // Drawn only where the reader turned it on in Settings (`tabStrip`,
-    // store.js says why it starts off). Below two tabs it is not drawn: a strip
-    // whose only link is the project on screen is noise. Nor on a narrow
-    // window, at the owner's word. The active tab is the address (`PAGE.pid`)
-    // and nothing else (store.js says why). It wraps: the root is
-    // `overflow:hidden`, so a strip that cannot wrap loses its tail silently.
-    // Same rule as `static/_v/site.css`.
-    tabsShown: !!tabStrip && openTabs.length > 1 && !narrow,
-    tabsStyle: 'flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:5px 12px;'
-      + HEADER_BAR,
-    tabs: openTabs.map((t) => ({
-      key: t.pid,
-      // The pointer-less URL a card on the front page links at: a tab is a
-      // PROJECT, and which revision opens is the reader's remembered answer.
-      href: projectUrl(t.pid),
-      label: t.title,
-      // The pill the view switcher is drawn with, so "the one you are on" reads
-      // the same way in both rows.
-      style: tab(t.pid === PAGE.pid)
-        + ';display:flex;align-items:center;gap:7px;max-width:190px;text-decoration:none;color:inherit',
-      labelStyle: ELLIPSIS,
-      // BOTH CALLS: the ✕ sits INSIDE the anchor, so `preventDefault` is what
-      // keeps closing a tab from opening it; `stopPropagation` keeps the click
-      // off the header's own, which would shut the menus under it.
-      onClose: (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeTab(t.pid);
-      },
-    })),
   };
 }
 
 /**
- * The header. Props: `meta`, `token`, `theme`, `tabStrip` and `builds` (BuildPage's);
+ * The header. Props: `meta`, `token`, `theme` and `builds` (BuildPage's);
  * `parts()`, the page's `headerParts()`; `onToken(token)` and `onTheme(theme)`,
  * the token and the theme taken; `onRename(subject)`, the rename window opened;
  * `onFiles()`, the Files window opened; `shutPage()`, the page's menus shut.
@@ -299,10 +265,9 @@ export default class Header extends React.Component {
     this.state = {
       ...SHUT,
       // `variants.json` once it comes (`loadVariants` in hub.js), the token's
-      // draft, the strip of projects (seeded on the build's arrival, `arrive`)
-      // and whether the window is narrow, read before the first paint; whether
-      // the revision picker shows its tags alone, for this page only.
-      variants: null, tokenDraft: '', tabs: [],
+      // draft and whether the window is narrow, read before the first paint;
+      // whether the revision picker shows its tags alone, for this page only.
+      variants: null, tokenDraft: '',
       tagsOnly: false,
       narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
     };
@@ -333,33 +298,12 @@ export default class Header extends React.Component {
     loadVariants(PAGE.pid).then((variants) => {
       if (!this.gone) this.setState({ variants });
     });
-    if (this.props.meta) this.arrive();
-  }
-
-  componentDidUpdate(prev) {
-    if (!prev.meta && this.props.meta) this.arrive();
   }
 
   componentWillUnmount() {
     if (this.mq) this.mq.removeEventListener('change', this.onNarrow);
     window.removeEventListener('keydown', this.onKey, true);
     this.gone = true;
-  }
-
-  /** The arrival on the tab strip, recorded with the first build: the first
-   *  moment the project has a name. A build swapped in place is the same
-   *  project, already on the strip, and recording it would refresh the stamp
-   *  of a reader who never left, which is what eviction reads (store.js). */
-  arrive() {
-    rememberTab(PAGE.pid, this.props.meta.title || this.props.meta.project);
-    this.setState({ tabs: readTabs() });
-  }
-
-  /** Forget one project, and go nowhere: a tab is a link, the one on screen
-   *  too, whose page stays. */
-  closeTab(pid) {
-    forgetTab(pid);
-    this.setState({ tabs: readTabs() });
   }
 
   /** Shut every menu of the header. -> whether one was open. */
@@ -371,9 +315,9 @@ export default class Header extends React.Component {
 
   /** The values the header is drawn from (`headerView`). */
   view() {
-    const { meta, token, theme, tabStrip, builds } = this.props;
+    const { meta, token, theme, builds } = this.props;
     return headerView(this.state, {
-      meta, token, theme, tabStrip, builds, parts: this.props.parts(),
+      meta, token, theme, builds, parts: this.props.parts(),
     }, {
       stop: (fn) => (e) => { e.stopPropagation(); fn(e); },
       setState: (patch) => this.setState(patch),
@@ -381,7 +325,6 @@ export default class Header extends React.Component {
       onToken: (value) => this.props.onToken(value),
       onTheme: (value) => this.props.onTheme(value),
       onRename: (subject) => this.props.onRename(subject),
-      closeTab: (pid) => this.closeTab(pid),
       onFiles: () => this.props.onFiles(),
     });
   }
@@ -502,24 +445,6 @@ export default class Header extends React.Component {
             </>
           ))}
         </div>
-
-        {/* ── the tab strip: the projects this browser has been in lately ──
-            plain links, in the order they were opened, the one matching this
-            page's pid drawn as the active pill. */}
-        {v.tabsShown && (
-          <div style={css(v.tabsStyle)}>
-            {v.tabs.map((t) => (
-              <a key={t.key} href={t.href} title={t.label} style={css(t.style)}>
-                <span style={css(t.labelStyle)}>{t.label}</span>
-                {/* A bare span, as every other close control here: a `<button>`
-                    inside an `<a>` is not markup a browser has to make sense of. */}
-                <span onClick={t.onClose} title="forget this project"
-                      style={css('color:var(--text-faint);cursor:pointer;flex:none')}
-                >&#10005;</span>
-              </a>
-            ))}
-          </div>
-        )}
       </div>
     );
   }

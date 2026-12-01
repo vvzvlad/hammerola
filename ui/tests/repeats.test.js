@@ -1080,7 +1080,7 @@ describe('the section row\'s context menu', () => {
     // READ OFF THE RENDER, which is ui/tests/eltree.js's lesson: a handler that
     // `computed()` builds and the markup never carries is a handler no gesture
     // reaches, and every assertion above would still pass.
-    const c = component(THREE_PINS, { ...CUT, narrow: false, treeOpen: false, tabs: [] })
+    const c = component(THREE_PINS, { ...CUT, narrow: false, treeOpen: false })
     // The handler map PINNED for the one render, because `computed()` mints a
     // fresh closure on every call — so the identity below is a claim about the
     // wiring rather than about two functions that merely look alike.
@@ -1143,7 +1143,7 @@ describe('the caret a row expands from', () => {
     // `css()` caches by string, so the object the render put on a caret is the
     // very one `computed()` names for that row — which is how the element is
     // found without a DOM (ui/tests/narrow.test.js does it this way too).
-    const c = component(THREE_PINS, { narrow: false, treeOpen: false, tabs: [] })
+    const c = component(THREE_PINS, { narrow: false, treeOpen: false })
     const drawn = c.render()
     const byStyle = (style) => collect(
       drawn, (el) => (el.props.style === css(style) ? el : undefined))

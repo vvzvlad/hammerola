@@ -1,14 +1,14 @@
 // Everything these pages remember in the browser, and nothing else.
 //
-// Twelve things are kept, all under the `hammerola.` prefix the rest of the site
-// uses (`hammerola.pointing_device`, viewport/options.js). Eleven live in
+// Ten things are kept, all under the `hammerola.` prefix the rest of the site
+// uses (`hammerola.pointing_device`, viewport/options.js). Nine live in
 // `localStorage`; the theme is a cookie because the server has to know it to
-// send the page already painted (see the theme section). Three of the eleven are
+// send the page already painted (see the theme section). Three of the nine are
 // keyed by project (notes, the pointer, and the BOM's Sourced and Placed marks,
 // by design too) so that editing one model and viewing another do not collide;
-// the token, the project-list arrangement, the tab strip, whether it is drawn,
-// the retina setting, the camera's perspective, the hover highlight and the
-// Studio look are one key for the whole site.
+// the token, the project-list arrangement, the retina setting, the camera's
+// perspective, the hover highlight and the Studio look are one key for the
+// whole site.
 //
 // EVERY access goes through the two functions at the top and the cookie's two
 // at the bottom. `localStorage` and `document.cookie` THROW on the getter in a
@@ -199,102 +199,6 @@ export const readProjectSort = () => recall(SORT_KEY, PROJECT_SORTS);
 export const writeProjectView = (value) => remember(VIEW_KEY, PROJECT_VIEWS, value);
 export const writeProjectSort = (value) => remember(SORT_KEY, PROJECT_SORTS, value);
 
-// -- the strip of projects this browser has been in --------------------------
-// A list of links at `/project/<pid>/` (the pointer-less URL `projectUrl`
-// builds). Which one is active is not stored: it is the pid in the address.
-//
-// A tab is a project, not a build: the pointer-less URL opens whichever of
-// `latest` and `dev` the reader was last on.
-//
-// One key for the whole site: the list is about several projects at once.
-//
-// TWO ORDERS, AND THEY MUST STAY DIFFERENT. Position is the order of opening:
-// an arrival is appended and stays put, so a link never moves under a reader
-// aiming at it. Eviction is by last visit: at the cap the entry opened longest
-// ago goes. Dropping the leftmost would evict the project opened first and
-// returned to daily.
-//
-// Bad elements are dropped per element and the rest kept: one hand-edited
-// entry must not cost the good tabs beside it. Text that will not parse or a
-// value that is not an array yields an empty strip.
-//
-// An entry is exactly three fields — pid (the link), title, and the stamp of
-// the last visit (the eviction input); anything else is dropped on read.
-
-const TABS_KEY = `${NS}tabs`;
-
-/** How many the strip holds. The eleventh arrival evicts the coldest entry. */
-export const TAB_CAP = 10;
-
-/** Everything an entry needs to be drawn as a link and to be evicted fairly. */
-const usableTab = (entry) => (
-  !!entry && typeof entry === 'object' && !Array.isArray(entry)
-  && typeof entry.pid === 'string' && !!entry.pid
-  && typeof entry.title === 'string'
-  && typeof entry.seen === 'number' && Number.isFinite(entry.seen));
-
-// Down to the cap by last visit, leaving the survivors' order alone. Applied on
-// read as well as on write, so a cell grown by hand still yields at most ten.
-const cappedTabs = (list) => {
-  if (list.length <= TAB_CAP) return list;
-  const cold = new Set([...list]
-    .sort((a, b) => a.seen - b.seen)
-    .slice(0, list.length - TAB_CAP));
-  return list.filter((entry) => !cold.has(entry));
-};
-
-/** The strip as it can be drawn: never null, never over the cap. */
-export function readTabs() {
-  const raw = read(TABS_KEY);
-  if (!raw) return [];
-  let parsed = null;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    // Written by an older version or edited by hand. An empty strip is a
-    // working page; throwing here happens during render.
-    console.warn('tabs', error);
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-    // One entry per pid, keeping the first: a hand-edited cell can hold two,
-    // which would draw two pills under one React key. The first is kept because
-    // position is the order of opening.
-  const byPid = new Map();
-  parsed.filter(usableTab).forEach(({ pid, title, seen }) => {
-    if (!byPid.has(pid)) byPid.set(pid, { pid, title, seen });
-  });
-  return cappedTabs([...byPid.values()]);
-}
-
-/**
- * Record an arrival: this project, under this title, now.
- *
- * Appended if new, refreshed if not: a known project keeps its position and
- * only its stamp changes, moving it to the back of the eviction queue. The
- * title is refreshed too, so a model renamed in `model.py` shows its new name.
- */
-export function rememberTab(pid, title) {
-  if (!pid || typeof pid !== 'string') return;
-  const list = readTabs();
-  const at = list.findIndex((entry) => entry.pid === pid);
-  // The pid where there is no title to draw, the way a card falls back to it on
-  // the front page (`projectCard` in hub.js). A blank pill is worse than an ugly
-  // one, and what is left standing is still a working link.
-  const named = String(title || (at >= 0 ? list[at].title : '') || pid);
-  const entry = { pid, title: named, seen: Date.now() };
-  if (at >= 0) list[at] = entry;
-  else list.push(entry);
-  write(TABS_KEY, JSON.stringify(cappedTabs(list)));
-}
-
-/** Forget one project. Nothing else moves — a tab is a link, so this is the
- *  whole of closing one. */
-export function forgetTab(pid) {
-  if (!pid) return;
-  write(TABS_KEY, JSON.stringify(readTabs().filter((entry) => entry.pid !== pid)));
-}
-
 // -- whether the model is drawn at the display's full density ----------------
 // The Settings card's "Retina resolution": on, the renderer draws at
 // `window.devicePixelRatio`; off, at 1 — a quarter of the pixels on a 2x screen,
@@ -349,24 +253,6 @@ const STUDIO_KEY = `${NS}studio`;
 export const readStudio = () => read(STUDIO_KEY) === 'on';
 
 export const writeStudio = (on) => write(STUDIO_KEY, on ? 'on' : 'off');
-
-// -- whether the header draws the strip of projects --------------------------
-// The Settings card's "Project tabs". The owner found the strip in the way, so
-// it is off until the reader turns it on. Off, the strip is still recorded
-// (`rememberTab`), so turning it on brings back the projects this browser has
-// been in. One key for the whole site, like the strip it is about.
-//
-// Nothing stored reads as off; only the exact word `on` turns it on.
-
-const TAB_STRIP_KEY = `${NS}tab_strip`;
-
-export const readTabStrip = () => read(TAB_STRIP_KEY) === 'on';
-
-/** -> the answer, so BuildPage sets its state from the write (as `writeTheme`). */
-export const writeTabStrip = (on) => {
-  write(TAB_STRIP_KEY, on ? 'on' : 'off');
-  return !!on;
-};
 
 // -- the theme ---------------------------------------------------------------
 // Which of the two palettes this reader is in, per browser.
