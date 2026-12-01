@@ -60,7 +60,7 @@
 // and the other an empty circle. The board gets a panel of ours instead
 // (PcbPanel.jsx), drawn over it once its files are loaded.
 //
-// THE VIEWS ARE LINKED HERE, not in the viewer, two ways:
+// THE VIEWS ARE LINKED HERE, not in the viewer, three ways:
 //   * a click that selects a part in one view selects it in the others too,
 //     hidden as they are, and changes nothing on screen: an element reports it
 //     as `ecad-viewer:selection`, the 3D view through `onSelect`; a click on
@@ -72,7 +72,20 @@
 //     board's panel reports what the board lit (PcbPanel.jsx, `onNet`), the 3D
 //     view what it lit, which the board is handed (`setHighlightedNets`) — and
 //     a part selected anywhere puts it out, as the board's own cross-probe of a
-//     part does (`highlight_fp`). Nets are not carried to the schematic;
+//     part does (`highlight_fp`). Within one half nets are not carried to the schematic;
+//   * WITH THE PAGE SPLIT (BuildPage.jsx), the other half's design follows what
+//     the reader does in this one, and the other way round, over a message
+//     between the two windows (splitlink.js), one link a click: a part picked in
+//     any view (by its designator, a pad's included, from the BOM and the 3D
+//     view too), else a net — the board's name of it, from a click on a
+//     schematic net, on copper or in the 3D view — and everything put out (a
+//     click on nothing, Escape). The other half lights it as a pick of its own
+//     would, the schematic and the board each asked, the one on screen too, so
+//     that its camera goes to it; a net on the schematic at a place of it, as
+//     the menu asks. A link names its design (`designKey`) and another design
+//     ignores it. Only the reader's own acts are sent: not what the board's
+//     panel reads off the board after a click, and nothing of a link applied
+//     from the other half, of which the viewer reports no selection.
 //   * THE MENU (`menuFor`), one for every view, opened at the pointer by the
 //     RIGHT BUTTON on a part or on what has a net — on the board a track, a
 //     via, a zone, on the schematic a label, a power symbol, a sheet pin, a
@@ -262,6 +275,7 @@ import {
   CARD_BORDER, CARD_LOOK, CARD_PAD, ELLIPSIS, GROUP_HEAD, GROUP_LINE, GROUP_PAD, menuRow, POP_SHADOW_HIGH, ROW_LINE, ROW_PAD,
 } from './panelstyle.js';
 import PcbPanel from './PcbPanel.jsx';
+import { listenPeer, tellPeer } from './splitlink.js';
 import { css, MONO, SANS } from './style.jsx';
 import { typingTarget } from './viewport/holdkey.js';
 
@@ -713,13 +727,23 @@ export default class KicadView extends React.Component {
       this.tellReady();
       this.fetchDesign(false);
     };
-    this.onSelect3D = (designator) => this.select(BOARD3D, designator);
+    this.unlisten = null;
+    // The board's panel, read back once a link is applied (`fromPeer`).
+    this.panel = null;
+    this.setPanel = (panel) => {
+      this.panel = panel;
+    };
+    this.onSelect3D = (designator) => {
+      this.select(BOARD3D, designator);
+      this.say('part', designator);
+    };
     this.onMenu3D = (designator, x, y) => this.openMenu(BOARD3D, { reference: designator }, x, y);
     // The lit net, as the board's panel read it off the board, and as the 3D
     // view lit it, which the board is handed. Set through an updater: the
     // panel reports inside the same click that may have put it out.
     this.onNetBoard = (net) => this.setNet(net);
     this.onNet3D = (net) => {
+      this.say('net', net);
       this.setNet(net);
       const board = this.elements[PCB];
       if (board && typeof board.setHighlightedNets === 'function') board.setHighlightedNets(net ? [{ name: net }] : []);
@@ -866,6 +890,51 @@ export default class KicadView extends React.Component {
     if (board && typeof board.setInset3D === 'function') board.setInset3D(this.view3D ? this.view3D.scene3d : null);
   }
 
+  /** What the reader did, `kind` (`part`, `net`, `clear`) with `value`, told to
+   *  the other half of a split page. */
+  say(kind, value = null) {
+    tellPeer({ design: designKey(this.props.doc), kind, value });
+  }
+
+  /** What the reader did in the other half, done here: the part or the net
+   *  lit, or everything put out, in the views this half draws. Another design's
+   *  link is none of ours. Nothing here is told back: the viewer reports no
+   *  selection for what it is asked (`requestCrossProbe`, `clearSelection`). */
+  fromPeer(link) {
+    if (link.design !== designKey(this.props.doc)) return;
+    const board = this.elements[PCB];
+    const schematic = this.elements[SCH];
+    if (link.kind === 'part') {
+      this.select(null, link.value);
+    } else if (link.kind === 'clear') {
+      this.clear();
+    } else if (link.kind === 'net' && link.value) {
+      // A lit net puts out the selected part, in a view that does not know
+      // the net too.
+      this.select(null, null);
+      if (board && typeof board.requestCrossProbe === 'function') {
+        board.requestCrossProbe({ targetContext: PCB, kind: 'net', value: link.value });
+      }
+      if (schematic && typeof schematic.requestCrossProbe === 'function') {
+        // Asked for a place of the net, as the menu asks: the viewer finds a
+        // label by its text alone, and of a local net named alike on several
+        // sheets it would show the first sheet's.
+        const place = this.state.nets.occurrences.find((one) => one.board === link.value);
+        schematic.requestCrossProbe(place
+          ? { targetContext: SCH, kind: 'net', value: place.name, sheet: place.sheet, uuid: place.uuid }
+          : { targetContext: SCH, kind: 'net', value: link.value });
+      }
+      this.setNet(link.value);
+    } else if (link.kind === 'net') {
+      if (board && typeof board.setHighlightedNets === 'function') board.setHighlightedNets([]);
+      this.setNet(null);
+    }
+    // The board may be on screen beside the other half, its net put out by a
+    // part's highlight (`highlight_fp`) with no event its panel hears: the
+    // panel reads the board back, or its header goes on naming that net.
+    if (this.panel) this.panel.readBack();
+  }
+
   /** The lit net (`net`), told only of a change. */
   setNet(net) {
     this.setState((state) => (state.net === net ? null : { net }));
@@ -927,8 +996,13 @@ export default class KicadView extends React.Component {
    *  double-click on the element comes first (`waitNoMore`): the second click
    *  of a double-click opens none. */
   picked(from, detail) {
-    if (detail && detail.itemType === '') this.clear();
-    else this.select(from, (detail && detail.reference) || null);
+    if (detail && detail.itemType === '') {
+      this.clear();
+      this.say('clear');
+    } else {
+      this.select(from, (detail && detail.reference) || null);
+      this.sayPicked(from, detail);
+    }
     const at = this.pointing;
     if (at && at.from === from) {
       this.pointing = null;
@@ -940,6 +1014,22 @@ export default class KicadView extends React.Component {
         this.netMenu = null;
         this.openMenu(from, detail, x, y);
       }, DOUBLE_CLICK_MS);
+    }
+  }
+
+  /** What a click in `from` selected, told to the other half once: its part (a
+   *  pad's too), else its net by the board's name of it (the board is asked
+   *  for that; the schematic's own name may differ), else no part. What the
+   *  board's panel lights after the same click is not told again. */
+  sayPicked(from, detail) {
+    const { part, net } = crossProbeRequest(detail, from, this.state.nets);
+    if (part) {
+      this.say('part', part.value);
+    } else if (net) {
+      const own = from === SCH ? this.state.nets.byUuid.get(detail.uuid) : undefined;
+      this.say('net', own ? own.board : net.value);
+    } else {
+      this.say('part');
     }
   }
 
@@ -1007,6 +1097,7 @@ export default class KicadView extends React.Component {
       event.preventDefault();
     } else {
       this.clear();
+      this.say('clear');
     }
   }
 
@@ -1102,6 +1193,7 @@ export default class KicadView extends React.Component {
   showPart(designator) {
     const board = this.members()[PCB];
     this.select(BOM, designator);
+    this.say('part', designator);
     this.show({ view: PCB, id: board.id, request: { targetContext: PCB, kind: 'designator', value: designator } });
   }
 
@@ -1206,6 +1298,7 @@ export default class KicadView extends React.Component {
 
   componentDidMount() {
     this.listen(true);
+    this.unlisten = listenPeer((link) => this.fromPeer(link));
     this.report();
     if (!drawnViews(this.members()).length) this.setState({ ready: true });
     if (this.side() === BOARD3D) this.after3D = true;
@@ -1318,6 +1411,7 @@ export default class KicadView extends React.Component {
   componentWillUnmount() {
     this._gone = true;
     this.listen(false);
+    if (this.unlisten) this.unlisten();
     this.waitNoMore();
     // Unlinked as they were linked (`linkInsets`): each element closes its
     // insets and lets go of its viewers' hovers and clicks.
@@ -1364,7 +1458,7 @@ export default class KicadView extends React.Component {
                        style={css(shown(context))} />
         ))}
         {ready && !error && members[PCB] && (
-          <PcbPanel element={this.elements[PCB]} active={showing === PCB} onNet={this.onNetBoard} />
+          <PcbPanel ref={this.setPanel} element={this.elements[PCB]} active={showing === PCB} onNet={this.onNetBoard} />
         )}
         {model && (
           <div key={BOARD3D} data-view={BOARD3D} style={css(shown(BOARD3D))}>

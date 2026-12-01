@@ -8,13 +8,16 @@
 // document over the model or on the page of a build with no model `d=`, the
 // camera's frame `c=` (only a Share link carries it: the page reads it on load
 // and never puts it in the address bar), the key to a build's files
-// `files=`, and the folder the front page's list has open `folder=`. `parse`
+// `files=`, the folder the front page's list has open `folder=`, and the query
+// of the second view beside the page `split=`. `parse`
 // reads all of it at once, with the state of the history entry; `format`
 // writes it back. What an
 // address names is each page's choice; how it is spelled is this module's:
 //
-//   * the parameters go in the order v, d, c, files, folder, each value escaped
-//     as a component of a URL but `c=`, whose commas stay as they are;
+//   * the parameters go in the order v, d, c, files, folder, split, each value
+//     escaped as a component of a URL but `c=`, whose commas stay as they are,
+//     and `split=`, the other view's whole query with its `?`, whose `=` and
+//     `?` stay as they are (`?d=sch&split=?d=pcb`);
 //   * nothing is written for a field with no value: the first view has no `v=`
 //     (`viewParam`);
 //   * a parameter a change does not name stays where it stands, spelled as it
@@ -38,6 +41,13 @@ export const DOC_QUERY = 'd';
 export const CAMERA_QUERY = 'c';
 export const FILES_QUERY = 'files';
 export const FOLDER_QUERY = 'folder';
+export const SPLIT_QUERY = 'split';
+
+/** The `name` of the frame the second view lives in; inside it `window.name` is this. */
+export const PANE_NAME = 'hmr-pane';
+
+// `split=`'s value is a whole query, whose `=` and `?` an escape would hide.
+const spellSplit = (value) => encodeURIComponent(value).replace(/%3D/g, '=').replace(/%3F/g, '?');
 
 // The fields in the order they are written, each with its key and how its
 // value is spelled. `c=` is eleven numbers joined by commas (`encodeCamera` in
@@ -48,6 +58,7 @@ const FIELDS = [
   ['camera', CAMERA_QUERY, String],
   ['files', FILES_QUERY, encodeURIComponent],
   ['folder', FOLDER_QUERY, encodeURIComponent],
+  ['split', SPLIT_QUERY, spellSplit],
 ];
 
 const keyOf = (pair) => pair.split('=')[0];
@@ -57,7 +68,7 @@ const keyOf = (pair) => pair.split('=')[0];
  * default) and the history entry's `state`, read whole: the build's `pid`,
  * `slot`, `base` and `cmp` (`pageFrom`), the `path`, the query's `params` as
  * written, the `hash`, and the value of each field (`view`, `doc`,
- * `camera` — the text of `c=` —, `files` and `folder`), or null where it is
+ * `camera` — the text of `c=` —, `files`, `folder` and `split`), or null where it is
  * not there.
  */
 export function parse(where = window.location, state = window.history.state) {
@@ -99,19 +110,61 @@ export function respell(at, fields, viewFirst = false) {
 }
 
 /** The address at `path` naming `fields` alone, with history state `state`: one
- *  a page writes whole, which carries nothing of the address on screen. */
+ *  a page writes whole, which carries nothing of the address on screen but the
+ *  second view's `split=`, unless `fields` names it. */
 export function fresh(path, fields, state = null) {
-  return respell(parse({ pathname: path, search: '', hash: '' }, state), fields);
+  return respell(parse({ pathname: path, search: '', hash: '' }, state), { split: parse().split, ...fields });
 }
 
 /** What `v=` says for `view` among a build's `views`: none for the first,
  *  which an address without it opens on. */
 export const viewParam = (view, views) => (views[0] && views[0].id === view ? null : view);
 
+/** The window whose width decides the layout: the page around the frame of the
+ *  second view, since a media query in the frame measures the frame. */
+export const paneHost = () => (window.name === PANE_NAME && window.parent !== window ? window.parent : window);
+
+/** Whether the window that decides the layout (`paneHost`) matches the media
+ *  query `query`; false where there is no `matchMedia`. */
+export const isNarrow = (query) => {
+  const host = paneHost();
+  return !!(host.matchMedia && host.matchMedia(query).matches);
+};
+
+/** `onChange(narrow)` on every change of `isNarrow(query)`; -> the function that
+ *  stops it. In the frame of the second view it is the frame's own `resize`,
+ *  since a listener on the parent's media query would outlive the frame and
+ *  keep all of its page alive; the halves resize with the parent. */
+export function watchNarrow(query, onChange) {
+  if (paneHost() !== window) {
+    let was = isNarrow(query);
+    const onResize = () => {
+      const now = isNarrow(query);
+      if (now !== was) onChange(now);
+      was = now;
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }
+  if (!window.matchMedia) return () => {};
+  const list = window.matchMedia(query);
+  const onEvent = (event) => onChange(event.matches);
+  list.addEventListener('change', onEvent);
+  return () => list.removeEventListener('change', onEvent);
+}
+
+// In the frame of the second view, tell the page around it the query now on
+// screen, which that page keeps in its own `split=`.
+function tellParent() {
+  const host = paneHost();
+  if (host !== window) host.postMessage({ hmrPane: window.location.search }, window.location.origin);
+}
+
 /** Address `at` in the address bar: a new entry of the browser's history with
  *  `push`, else the entry on screen rewritten, either with `at.state`. */
 export function navigate(at, { push = false } = {}) {
   window.history[push ? 'pushState' : 'replaceState'](at.state, '', format(at));
+  tellParent();
 }
 
 const listeners = new Set();
@@ -149,6 +202,7 @@ function handOn() {
       queueMicrotask(() => { throw error; });
     }
   }
+  tellParent();
 }
 
 window.addEventListener('popstate', handOn);

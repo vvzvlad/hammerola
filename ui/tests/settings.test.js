@@ -200,6 +200,17 @@ describe('the Settings card', () => {
     }
   })
 
+  it('hands Split up to BuildPage, which owns the toggle, and greys it with no door', () => {
+    const onSplit = vi.fn()
+    const lit = makeComponent(HammerolaViewer, { props: { split: true, onSplit } }).computed()
+    lit.tSplit()
+    expect(onSplit).toHaveBeenCalledTimes(1)
+    expect(lit.splitTitle).toBe('two views side by side — click for one')
+    const bare = makeComponent(HammerolaViewer, { props: {} }).computed()
+    expect([bare.tSplit, bare.splitTitle, css(bare.splitBtnStyle).pointerEvents])
+      .toEqual([undefined, 'open a second view beside this one', 'none'])
+  })
+
   it('is out of service over a document, its card not drawn even when left open', () => {
     // Every row is about the model's canvas, which the document covers. The
     // card left open under a document reached by Back stays shut there.

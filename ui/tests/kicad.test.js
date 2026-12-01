@@ -25,6 +25,8 @@ vi.mock('../src/BoardView3D.jsx', () => ({ default: function BoardView3D() { ret
 // The viewer's module, imported by its address on the hub: a module of nothing
 // here, the elements below carrying what it would define.
 vi.mock('/_v/ecad-viewer.js', () => ({}))
+// The other half of a split page, which these tests are: what is told to it is read here.
+vi.mock('../src/splitlink.js', () => ({ tellPeer: vi.fn(), listenPeer: vi.fn(() => () => {}), peerWindow: vi.fn() }))
 
 import BoardView3D from '../src/BoardView3D.jsx'
 import BomView from '../src/BomView.jsx'
@@ -39,6 +41,7 @@ import KicadView, {
 import { loadMeta } from '../src/hub.js'
 import { bomRows, withBoms } from '../src/kicadbom.js'
 import { netIndex } from '../src/kicadnets.js'
+import { listenPeer, tellPeer } from '../src/splitlink.js'
 import { collect, texts } from './eltree.js'
 import { guardSubscribers } from './addressguard.js'
 
@@ -399,7 +402,7 @@ describe('a design the page keeps while another document is on screen', () => {
     view.props = { ...view.props, comment: { ...comment, focus: { doc: DOCS[1].file, area: [0, 0, 2, 2] } } }
     view.componentDidUpdate(view.props)
     for (const element of Object.values(elements)) element.clearSelection.mockClear()
-    window.dispatchEvent(ESCAPE())
+    view.key(ESCAPE())
     elements[PCB].dispatchEvent(new CustomEvent(AREA_EVENT, { detail: { context: PCB, bounds: [1, 2, 3, 4] } }))
     elements[PCB].dispatchEvent(new CustomEvent(MARKER_EVENT, { detail: { commentId: 'c1' } }))
     expect(view.props.onTools).toHaveBeenCalledTimes(told)
@@ -726,7 +729,7 @@ describe('the menu', () => {
     expect(opened(500).props.style.left).toBe('500px')
     expect(collect(view.render(), (el) => el.props['data-menu'])).toEqual([SCH])
     // Escape closes it and leaves the part selected
-    window.dispatchEvent(ESCAPE())
+    view.key(ESCAPE())
     expect([menuOf(view), view.state.selected, elements[SCH].clearSelection.mock.calls.length]).toEqual([undefined, 'C523', 0])
     // a press on the menu keeps it, a press anywhere else does not
     opened()
@@ -1293,7 +1296,7 @@ describe('what the page\'s bar can do with the view on screen', () => {
     expect([escape.defaultPrevented, elements[PCB].escapeInsets.mock.calls.length,
       elements[PCB].clearSelection.mock.calls.length]).toEqual([true, 0, 0])
     // one it did not take goes on to the insets and the selection
-    window.dispatchEvent(ESCAPE())
+    view.key(ESCAPE())
     expect([elements[PCB].escapeMeasure.mock.calls.length, elements[PCB].escapeInsets.mock.calls.length,
       elements[PCB].clearSelection.mock.calls.length]).toEqual([2, 1, 1])
     view.listen(false)
@@ -1304,14 +1307,14 @@ describe('what the page\'s bar can do with the view on screen', () => {
     view.listen(true)
     view.view3D = { escapeMeasure: vi.fn(() => true) }
     view.setState({ menu: { view: BOARD3D } })
-    window.dispatchEvent(ESCAPE())
+    view.key(ESCAPE())
     expect([view.state.menu, view.view3D.escapeMeasure.mock.calls.length]).toEqual([null, 0])
     const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
     window.dispatchEvent(escape)
     expect([escape.defaultPrevented, elements[PCB].clearSelection.mock.calls.length]).toEqual([true, 0])
     // one it did not take puts out the selection; the board's element is not asked
     view.view3D.escapeMeasure.mockReturnValue(false)
-    window.dispatchEvent(ESCAPE())
+    view.key(ESCAPE())
     expect([view.view3D.escapeMeasure.mock.calls.length, elements[PCB].clearSelection.mock.calls.length,
       elements[PCB].escapeMeasure.mock.calls.length]).toEqual([2, 1, 0])
     view.listen(false)
@@ -1570,5 +1573,124 @@ describe('the BOM of a design', () => {
       const { view } = await opened(withBoms([schematic(), pdf]))
       expect(ofType(table(view), BomView)[0].props.hasBoard).toBe(false)
     })
+  })
+})
+
+describe('with the page split', () => {
+  // A local label SIG on the root and on the sheet `amp`: two nets, `/SIG` and
+  // `/amp/SIG` on the board.
+  const NETS = netIndex({
+    'hw/board.kicad_sch': '(kicad_sch (label "SIG" (at 0 0 0) (uuid "sig"))'
+      + ' (sheet (at 0 0) (size 10 10) (uuid "s") (property "Sheetname" "amp") (property "Sheetfile" "amp.kicad_sch")))',
+    'hw/amp.kicad_sch': '(kicad_sch (label "SIG" (at 0 0 0) (uuid "sig-amp")))',
+    'hw/board.kicad_pcb': '(kicad_pcb (net 0 "") (net 1 "/SIG") (net 2 "/amp/SIG"))',
+  }, 'hw/board.kicad_sch')
+  const told = () => tellPeer.mock.calls.map(([link]) => link)
+  const link = (kind, value = null) => ({ design: 'hw/board', kind, value })
+  /** The design with the other half's elements able to light a net. */
+  const split = () => {
+    tellPeer.mockClear()
+    const one = mounted()
+    one.view.state.nets = NETS
+    one.elements[PCB].setHighlightedNets = vi.fn()
+    return one
+  }
+
+  it('tells the other half one link a click: a part, a pad\'s too, else a net by the board\'s name, else nothing', () => {
+    const { view, elements } = split()
+    click(elements[SCH], { sourceContext: SCH, itemType: 'symbol', reference: 'C523', uuid: 'u' })
+    click(elements[SCH], { sourceContext: SCH, itemType: '' })
+    elements[SCH].dispatchEvent(new MouseEvent('pointerdown', { clientX: 1, clientY: 2 }))
+    click(elements[SCH], { sourceContext: SCH, itemType: 'label', net: 'SIG', uuid: 'sig-amp' })
+    view.waitNoMore()
+    click(elements[PCB], { sourceContext: PCB, itemType: 'pad', reference: 'R1', net: '/SIG' })
+    // the same net clicked again, on another track of it, is told again
+    click(elements[PCB], { sourceContext: PCB, itemType: 'track', net: '/SIG' })
+    click(elements[PCB], { sourceContext: PCB, itemType: 'track', net: '/SIG' })
+    click(elements[PCB], { sourceContext: PCB, itemType: 'text' })
+    // what the board's panel reads off the board after a click is no link of its own
+    view.onNetBoard('/amp/SIG')
+    expect(told()).toEqual([link('part', 'C523'), link('clear'), link('net', '/amp/SIG'), link('part', 'R1'),
+      link('net', '/SIG'), link('net', '/SIG'), link('part')])
+  })
+
+  it('tells it the BOM\'s and the 3D view\'s part, a net lit in the 3D view, and Escape', () => {
+    const { view } = split()
+    view.onSelect3D('R1')
+    view.onNet3D('VCC')
+    view.key(ESCAPE())
+    view.showPart('U1')
+    expect(told()).toEqual([link('part', 'R1'), link('net', 'VCC'), link('clear'), link('part', 'U1')])
+  })
+
+  it('lights what the other half sent in every drawn view, the one on screen included, 3D following', () => {
+    const { view, elements } = split()
+    view.fromPeer(link('part', 'R1'))
+    expect(elements[SCH].requestCrossProbe).toHaveBeenCalledWith(designator(SCH, 'R1'))
+    expect(elements[PCB].requestCrossProbe).toHaveBeenCalledWith(designator(PCB, 'R1'))
+    expect(view3d(view).three.props.selected).toBe('R1')
+    view.fromPeer(link('net', '/amp/SIG'))
+    // the part put out, in the 3D view too, which knows no net of the schematic's
+    expect(view3d(view).three.props.selected).toBeNull()
+    expect(elements[PCB].requestCrossProbe).toHaveBeenLastCalledWith({ targetContext: PCB, kind: 'net', value: '/amp/SIG' })
+    // the schematic asked for the place of the net, not the first label of its name
+    expect(elements[SCH].requestCrossProbe).toHaveBeenLastCalledWith(
+      { targetContext: SCH, kind: 'net', value: 'SIG', sheet: 'hw/amp.kicad_sch', uuid: 'sig-amp' })
+    expect(view.state.net).toBe('/amp/SIG')
+    // a net no sheet names: by its name
+    view.fromPeer(link('net', 'NC'))
+    expect(elements[SCH].requestCrossProbe).toHaveBeenLastCalledWith({ targetContext: SCH, kind: 'net', value: 'NC' })
+    view.fromPeer(link('net'))
+    expect(elements[PCB].setHighlightedNets).toHaveBeenLastCalledWith([])
+    expect(view.state.net).toBeNull()
+    elements[SCH].clearSelection.mockClear()
+    elements[PCB].clearSelection.mockClear()
+    view.fromPeer(link('clear'))
+    expect([elements[SCH].clearSelection, elements[PCB].clearSelection].map((fn) => fn.mock.calls.length)).toEqual([1, 1])
+  })
+
+  it('has the board\'s panel, on screen beside the other half, stop naming the net a part from there put out', () => {
+    const { view, elements } = split()
+    const board = elements[PCB]
+    let lit = [{ name: '/SIG' }]
+    Object.assign(board, {
+      getPcbViewState: () => ({ layers: [], objectOpacity: { zones: 0.2 } }),
+      getHighlightedNets: () => lit,
+      setPcbObjectOpacity: vi.fn(),
+    })
+    // the board's highlight of a part puts its net out and reports nothing
+    board.requestCrossProbe.mockImplementation(() => {
+      lit = []
+      return true
+    })
+    const panel = new PcbPanel({ element: board, active: true, onNet: view.onNetBoard })
+    panel.setState = (patch) => Object.assign(panel.state, patch)
+    panel.componentDidMount()
+    onTestFinished(() => panel.componentWillUnmount())
+    view.setPanel(panel)
+    expect(panel.state.net).toBe('/SIG')
+    view.fromPeer(link('part', 'R1'))
+    expect(panel.state.net).toBeNull()
+  })
+
+  it('ignores a link of another design, and sends nothing back of what it applied', () => {
+    const { view, elements } = split()
+    view.fromPeer({ design: 'psu/psu', kind: 'part', value: 'R9' })
+    expect(elements[PCB].requestCrossProbe).not.toHaveBeenCalled()
+    // the board's panel reads back the net the board was asked to light
+    view.setPanel({ readBack: () => view.onNetBoard('/SIG') })
+    for (const one of [link('part', 'R9'), link('net', '/SIG'), link('net'), link('clear')]) view.fromPeer(one)
+    expect(told()).toEqual([])
+  })
+
+  it('listens for the other half while mounted and stops at unmount', () => {
+    const stop = vi.fn()
+    listenPeer.mockReturnValueOnce(stop)
+    const { view } = mounted()
+    view.componentDidMount()
+    onTestFinished(() => view.componentWillUnmount())
+    expect(listenPeer).toHaveBeenCalled()
+    view.componentWillUnmount()
+    expect(stop).toHaveBeenCalledTimes(1)
   })
 })

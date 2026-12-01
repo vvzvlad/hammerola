@@ -81,7 +81,7 @@ import {
 } from './events.js';
 // The page's address and its history, every read of them and every write.
 import {
-  format, fresh, navigate, parse, respell, subscribe, unsubscribe, viewParam,
+  format, fresh, isNarrow, navigate, parse, respell, subscribe, unsubscribe, viewParam, watchNarrow,
 } from './address.js';
 import { DOCUMENTS_KIND } from './DocShell.jsx';
 import {
@@ -874,8 +874,7 @@ export default class HammerolaViewer extends React.Component {
     this._h = undefined;            // the viewport's events, name -> handler
     this._kd = undefined;           // keydown: Escape, the undo chord, the hold key
     this._pop = undefined;          // Back and Forward (`subscribe`), for a build swapped in place
-    this._mq = undefined;           // the breakpoint's media query list, or null
-    this._narrow = undefined;       // and the listener on it
+    this._unwatchNarrow = undefined; // stops the watch on the breakpoint
     // -- true once this component has gone, for anything that may wake up after
     this._gone = undefined;
     // -- generations: a late answer whose number has moved on is dropped whole
@@ -1067,7 +1066,7 @@ export default class HammerolaViewer extends React.Component {
       // itself out wide and then reflows looks broken for one frame.
       // `computed()` is the only reader; see `style.jsx` (NARROW) for why this
       // is a boolean in state rather than a `@media` block.
-      narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
+      narrow: isNarrow(NARROW),
       // Does the reader want the tree on screen? Asked only in the narrow
       // branch, where the tree covers the model it describes rather than
       // sitting in a corner of it — wide, the tree is simply drawn.
@@ -1420,19 +1419,15 @@ export default class HammerolaViewer extends React.Component {
     // and Move would drag where an orbit was meant. Through `this.set`, since
     // the viewport holds the tool too and must be told; the wide direction is a
     // plain `setState`, since nothing is taken away.
-    this._mq = window.matchMedia ? window.matchMedia(NARROW) : null;
-    if (this._mq) {
-      this._narrow = (e) => (e.matches
-        // `opsOpen` GOES WITH THE TOOL, and for the tool's own reason. Its card
-        // is inside `showTools` and unmounts on its own, but `toolbarStyle`
-        // reads the flag to raise the bar to z-17 over the composer: left
-        // standing, a narrow window wears a toolbar lifted for a menu that is
-        // not on screen, and the first click anywhere is spent putting it down
-        // again. `settingsOpen` stays: Settings is in the bar at every width.
-        ? this.set({ narrow: true, tool: null, opsOpen: false })
-        : this.setState({ narrow: false }));
-      this._mq.addEventListener('change', this._narrow);
-    }
+    this._unwatchNarrow = watchNarrow(NARROW, (narrow) => (narrow
+      // `opsOpen` GOES WITH THE TOOL, and for the tool's own reason. Its card
+      // is inside `showTools` and unmounts on its own, but `toolbarStyle`
+      // reads the flag to raise the bar to z-17 over the composer: left
+      // standing, a narrow window wears a toolbar lifted for a menu that is
+      // not on screen, and the first click anywhere is spent putting it down
+      // again. `settingsOpen` stays: Settings is in the bar at every width.
+      ? this.set({ narrow: true, tool: null, opsOpen: false })
+      : this.setState({ narrow: false })));
 
     // A finger's long press opens the part menu, on the part in the scene and
     // on its row in the tree, as a right click does (longpress.js).
@@ -1454,7 +1449,7 @@ export default class HammerolaViewer extends React.Component {
     Object.keys(this._h || {}).forEach((k) => window.removeEventListener(k, this._h[k]));
     window.removeEventListener('keydown', this._kd);
     unsubscribe(this._pop);
-    if (this._mq) this._mq.removeEventListener('change', this._narrow);
+    if (this._unwatchNarrow) this._unwatchNarrow();
     if (this._unhold) this._unhold();
     clearTimeout(this._tt);
     clearTimeout(this._poll);

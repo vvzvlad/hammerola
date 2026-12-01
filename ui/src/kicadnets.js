@@ -46,7 +46,10 @@
 //     there is one;
 //   * a sheet pin's is that name of the hierarchical labels of its name, and
 //     where no hierarchical label has its name, its name with the path of the
-//     sheet that draws it in front, as a local label's.
+//     sheet that draws it in front, as a local label's;
+//   * a name with a sheet's path in front the board has no net of, where the
+//     board has a net of the bare name, is the bare name: some boards name
+//     every net without a path (Wiren Board 8's, 299 nets, none with `/`).
 // A sheet's path is built from the sheets' NAMES (`Sheetname`, KiCad 6's
 // `Sheet name`), the file each points at (`Sheetfile`, `Sheet file`) resolved
 // against the directory of the schematic that names it. A file reached twice (a
@@ -158,10 +161,16 @@ function boardNets(texts) {
   return names;
 }
 
+/** The board's name of the net `name` whose names with a sheet's path in front
+ *  are `named`: the first of them `onBoard` holds; else the bare name, where
+ *  `onBoard` holds that, as a board whose nets carry no sheet path does; else
+ *  the first. */
+const onBoardName = (name, named, onBoard) => named.find((one) => onBoard.has(one))
+  || (onBoard.has(name) ? name : named[0]);
+
 /** The board's name of each hierarchical label's net, by the label's name,
  *  from the occurrences `found`: of `<path><name>` for each sheet of `paths`
- *  that carries one, in the order of `found`, the first `onBoard` holds, else
- *  the first. */
+ *  that carries one, in the order of `found` (`onBoardName`). */
 function hierarchicalNets(found, paths, onBoard) {
   const candidates = new Map();
   for (const one of found) {
@@ -169,7 +178,7 @@ function hierarchicalNets(found, paths, onBoard) {
     if (!candidates.has(one.name)) candidates.set(one.name, []);
     candidates.get(one.name).push(`${paths.get(one.sheet)}${one.name}`);
   }
-  return new Map([...candidates].map(([name, names]) => [name, names.find((one) => onBoard.has(one)) || names[0]]));
+  return new Map([...candidates].map(([name, names]) => [name, onBoardName(name, names, onBoard)]));
 }
 
 /** The path of the file a sheet of the schematic `from` names as `file`,
@@ -229,10 +238,11 @@ export function netIndex(texts, root) {
       }
     }
   }
-  const hierarchical = hierarchicalNets(found, paths, boardNets(texts));
+  const onBoard = boardNets(texts);
+  const hierarchical = hierarchicalNets(found, paths, onBoard);
   const boardOf = (one) => {
     const path = paths.get(one.sheet);
-    const own = path ? `${path}${one.name}` : one.name;
+    const own = path ? onBoardName(one.name, [`${path}${one.name}`], onBoard) : one.name;
     if (one.kind === 'hierarchical') return hierarchical.get(one.name) || one.name;
     if (one.kind === 'sheet-pin') return hierarchical.get(one.name) || own;
     return one.kind === 'local' ? own : one.name;

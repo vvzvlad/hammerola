@@ -103,6 +103,17 @@ describe('the board\'s name of a net', () => {
       .toMatchObject({ 'fault-n-amp': '/amp/sub/FAULT_N', 'fault-n-sub': '/amp/sub/FAULT_N', 'pin-fault-n': '/amp/sub/FAULT_N',
         en: '/amp/EN', out: '/amp/OUT_C' })
   })
+
+  it('is the bare name where the board has that and not the name with a path', () => {
+    const pcb = '(kicad_pcb (net 0 "") (footprint "R" (pad "1" smd rect (net "X")) (pad "2" smd rect (net "FAULT_N"))'
+      + ' (pad "3" smd rect (net "SPARE")) (pad "4" smd rect (net "/amp/OUT_C")) (pad "5" smd rect (net "OUT_C"))))'
+    expect(boards({ ...TEXTS, 'kicad/top.kicad_pcb': pcb }))
+      .toMatchObject({ x: 'X', 'fault-n-amp': 'FAULT_N', 'pin-fault-n': 'FAULT_N', 'pin-spare': 'SPARE',
+        // the board has both: the name with the path, as KiCad names it
+        out: '/amp/OUT_C',
+        // the board has neither: the name with the path
+        sw: '/amp/sub/SW' })
+  })
 })
 
 describe('a wire', () => {

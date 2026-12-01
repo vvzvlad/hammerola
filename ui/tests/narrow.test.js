@@ -68,7 +68,8 @@ guardSubscribers()
  *
  * DEFINED RATHER THAN SPIED ON, and that is a fact about this runner worth
  * knowing: it has no `window.matchMedia` at all — which is exactly the absence
- * the `window.matchMedia && …` idiom in both pages is written for, and which
+ * the `matchMedia &&` guard in `isNarrow` (address.js), which both pages read
+ * the breakpoint through, is written for, and which
  * the third case below asserts is survivable. So there is nothing
  * here to spy on and the property is installed, the way ui/tests/store.test.js
  * installs a `localStorage`.
@@ -188,7 +189,7 @@ describe('which layout the page comes up in', () => {
   })
 
   it('comes up wide, and not broken, where there is no matchMedia at all', () => {
-    // The whole of what the `window.matchMedia && …` idiom buys, and this
+    // The whole of what the `matchMedia &&` guard in `isNarrow` buys, and this
     // runner is a browser that has none: the field must be a boolean rather
     // than `undefined`, because a page that threw here would draw nothing at
     // all — a worse answer than the wrong layout.
@@ -811,6 +812,13 @@ describe('the bar short of room', () => {
     })
     return { box, view, name, classes, set: (wide, label = shown) => { room = wide; shown = label } }
   }
+
+  it('keeps Split in the bar when the tools are gone, wired to its door', () => {
+    const tSplit = vi.fn()
+    const bar = toolBar({ viewMenu: false, viewTabs: [], showTools: false, tSplit, splitTitle: 'split' })
+    const [button] = collect(bar, (el) => (el.props.title === 'split' ? el : undefined))
+    expect(button.props.onClick).toBe(tSplit)
+  })
 
   it('gives up the words, then the tools, then Fit\'s word, until the views\' control has its own width', () => {
     const { box, view, classes, set } = bar(1000)

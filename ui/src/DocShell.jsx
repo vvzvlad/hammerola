@@ -46,7 +46,7 @@
 
 import React from 'react';
 
-import { format, fresh, navigate, parse, respell, subscribe, unsubscribe } from './address.js';
+import { format, fresh, isNarrow, navigate, parse, respell, subscribe, unsubscribe, watchNarrow } from './address.js';
 import {
   closeComment, commentRail, composerCard, composerView, docComment, docDraft,
   docFrame, railView, readFeed, sendDraft,
@@ -101,13 +101,15 @@ const BAR = `${BAR_LAYER}18`;
  * the document when its view can do them (`tools`, `onTools` in
  * DocumentView.jsx) and are out of service when it cannot; so is Insets, in
  * service over a KiCad schematic or board whose view hands `tools.insets`
- * (KicadView.jsx) and lit while its mode is on. A narrow window
- * keeps the list, Fit and Settings. AR, which only the model's page has, is not drawn
+ * (KicadView.jsx) and lit while its mode is on. `split` and `onSplit` are
+ * Split's, BuildPage's: lit while the second view is open, out of service with
+ * no door. A narrow window keeps the list, Fit, Split and Settings. AR, which only the model's page has, is not drawn
  * here. `onRename(doc)`, with the token, puts a pencil
  * before each row's name (`documentRows`). Pure.
  */
 export function docBar({
   meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure, onRename,
+  split, onSplit,
 }) {
   const measure = (tools && tools.measure) || null;
   return {
@@ -123,6 +125,9 @@ export function docBar({
     commentBtnStyle: btn(tool === 'comment', viewer, !COMMENTABLE.has(doc.type)),
     proposalBtnStyle: btn(false, viewer || !primitivesOn(), true),
     settingsBtnStyle: btn(false, false, true),
+    tSplit: onSplit ? () => onSplit() : undefined,
+    splitBtnStyle: btn(!!split, false, !onSplit),
+    splitTitle: split ? 'two views side by side — click for one' : 'open a second view beside this one',
     fitView: tools ? () => tools.fit() : undefined,
     fitBtnStyle: quietBtn(!tools),
     // No toast for it: a frame that is not there saves nothing.
@@ -145,16 +150,17 @@ export function docBar({
  * ref the composer's textarea is focused through (`box`); with none the page
  * draws no comments. `toast` is what the toast says, or null.
  * `onRename(subject)`, with the token, is what the pencil on a document's row
- * asks to rename (`{kind, id, name}`, rename.jsx).
+ * asks to rename (`{kind, id, name}`, rename.jsx). `split` and `onSplit` are
+ * `docBar`'s.
  */
 export function DocPage({
   meta, active, base, onPick, viewsOpen, onToggle, onClose, narrow, viewer, tools, onTools,
-  tool, onComment, onMeasure, comments, toast, onRename,
+  tool, onComment, onMeasure, comments, toast, onRename, split, onSplit,
 }) {
   const doc = pickDocument(meta.documents, active);
   const renameDoc = onRename && ((one) => onRename({ kind: 'document', id: one.id, name: one.name }));
   const bar = docBar({ meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure,
-    onRename: renameDoc });
+    onRename: renameDoc, split, onSplit });
   return (
     <div onClick={onClose} style={{ ...css(SHELL), ...FONTS }}>
       <div style={css(BODY)}>
@@ -188,7 +194,7 @@ export default class DocShell extends React.Component {
       active: this.addressDoc(parse()), viewsOpen: false, tools: null,
       // Read at once and kept current (`componentDidMount`), as the model's
       // page keeps its own.
-      narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
+      narrow: isNarrow(NARROW),
       // The comments, in the model page's fields (comments.jsx): the
       // project's queue (`feed`), the comment the rail has lit, the draft, a
       // Send on the wire, the rail open, the Comment tool armed, the place a
@@ -202,10 +208,10 @@ export default class DocShell extends React.Component {
     this.compBox = React.createRef();
     this.tt = undefined;
     this.onTools = (tools) => this.setState({ tools });
-    this.mq = null;
+    this.unwatchNarrow = null;
     // Narrowing puts an armed tool down, as on the model's page: its button
     // leaves the bar, and a phone has no Escape to put it down with.
-    this.onNarrow = (event) => this.setState(event.matches
+    this.onNarrow = (narrow) => this.setState(narrow
       ? { narrow: true, tool: null } : { narrow: false });
     // Back and Forward through the documents picked (`pick`): the entry's
     // document, read as the constructor reads it.
@@ -216,8 +222,7 @@ export default class DocShell extends React.Component {
   }
 
   componentDidMount() {
-    this.mq = window.matchMedia ? window.matchMedia(NARROW) : null;
-    if (this.mq) this.mq.addEventListener('change', this.onNarrow);
+    this.unwatchNarrow = watchNarrow(NARROW, this.onNarrow);
     subscribe(this.onPop);
     // In the capture phase: a KiCad design, mounted before this shell, listens
     // on the window too and puts its selection out on an Escape nobody took
@@ -240,7 +245,7 @@ export default class DocShell extends React.Component {
   }
 
   componentWillUnmount() {
-    if (this.mq) this.mq.removeEventListener('change', this.onNarrow);
+    if (this.unwatchNarrow) this.unwatchNarrow();
     unsubscribe(this.onPop);
     window.removeEventListener('keydown', this.onKey, true);
     clearTimeout(this.tt);
@@ -426,6 +431,7 @@ export default class DocShell extends React.Component {
                       this.closeMenus();
                       this.props.shutHeader();
                     }}
+                    split={this.props.split} onSplit={this.props.onSplit}
                     tool={this.state.tool} onComment={this.onComment} onMeasure={this.onMeasure}
                     comments={this.comments()} toast={this.state.toast}
                     onRename={viewer ? undefined : (subject) => {
