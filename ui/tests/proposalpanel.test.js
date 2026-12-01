@@ -266,6 +266,16 @@ describe('the Add primitive button', () => {
     expect(css(panel({ token: null }).c.computed().proposalBtnStyle).display).toBe('none')
   })
 
+  it('is gone on a hub without ENABLE_PRIMITIVES, token or not', () => {
+    const tag = document.head.querySelector('meta[name="hmr-feature-primitives"]')
+    tag.remove()
+    try {
+      expect(css(panel().c.computed().proposalBtnStyle).display).toBe('none')
+    } finally {
+      document.head.appendChild(tag)
+    }
+  })
+
   it('raises the whole toolbar over the composer while its menu is down', () => {
     // The menu raises its layer on the toolbar container, not the card: the
     // toolbar has `contain:layout`, so it is a stacking context and a `z-index`
@@ -3667,6 +3677,20 @@ describe('the stored proposal', () => {
       expect(c.state.proposalStands).toBe(true)
     })
 
+    it('asks for nothing on a hub without ENABLE_PRIMITIVES', async () => {
+      const fetching = answering(ok(stored()))
+      const tag = document.head.querySelector('meta[name="hmr-feature-primitives"]')
+      tag.remove()
+      try {
+        const { c } = panel({ stored: null })
+        await c.loadProposal()
+        expect(fetching).not.toHaveBeenCalled()
+        expect(c.state.proposalHeld).toBeNull()
+      } finally {
+        document.head.appendChild(tag)
+      }
+    })
+
     it('learns there is a record that says nothing at all', async () => {
       // A DOCUMENT TICKED OFF TO THE LAST NODE is stored with `text: null` (the
       // hub writes what this page sent), and the comment must not point an agent
@@ -4416,6 +4440,23 @@ describe('the stored proposal', () => {
       expect(c.toast).toHaveBeenCalledWith('The hub refused the token')
       expect(c.state.proposal.nodes).toHaveLength(1)
       expect(c.state.proposalHeld).toBe(true)
+    })
+
+    it('clears only the page on a hub without ENABLE_PRIMITIVES', async () => {
+      // The page never read the stored record there, so the `×` must not
+      // delete a record the reader cannot see.
+      const fetching = answering({ status: 200, json: async () => ({ removed: true }) })
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const tag = document.head.querySelector('meta[name="hmr-feature-primitives"]')
+      tag.remove()
+      try {
+        const { c } = panel({ proposal: withBlock(), stored: null })
+        await c.removeProposal()
+        expect(fetching).not.toHaveBeenCalled()
+        expect(c.state.proposal.nodes).toEqual([])
+      } finally {
+        document.head.appendChild(tag)
+      }
     })
   })
 })

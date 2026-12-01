@@ -64,6 +64,14 @@ class Settings(BaseSettings):
                 + " ".join(sorted(LOGO_TYPES)))
         return value
 
+    # Two interface features the operator opts into; unset means off. Off, the
+    # page hides the button, and without primitives it also neither reads nor
+    # writes the project's stored proposal; the API behind both stays as it is.
+    # ENABLE_PRIMITIVES turns on "Add primitive" (rough boxes, cylinders and
+    # spheres added to the scene); ENABLE_FILES turns on the Files window.
+    enable_primitives: bool = False
+    enable_files: bool = False
+
     # The tokens of the forges that hold the projects' backup copies
     # (src/mirror.py): one entry per forge, `https://<login>:<token>@<host[:port]>`
     # as git-credentials writes it, separated by spaces or line breaks. A second

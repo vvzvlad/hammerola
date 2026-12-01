@@ -21,6 +21,7 @@ import { format, fresh, viewParam } from './address.js';
 import { railView } from './comments.jsx';
 import { COMMENTABLE, docUrl } from './DocumentView.jsx';
 import { PAGE, buildPath, mb, shortId } from './hub.js';
+import { primitivesOn } from './features.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { BLANK_BOX, ELLIPSIS, INK, ON_ACCENT, btn, menuRow, tab } from './panelstyle.js';
 import { writeHoverHighlight, writePerspective, writeRetina, writeStudio } from './store.js';
@@ -387,7 +388,8 @@ export function chromeView(s, props, deps) {
     // fields.
     //
     // Hidden without a token, like Move and unlike Measure: everything the
-    // proposal produces is stored on the hub under that token.
+    // proposal produces is stored on the hub under that token. Hidden as well on
+    // a hub without ENABLE_PRIMITIVES (`primitivesOn`).
     //
     // Not disabled by a comparison, unlike the other three: `toolsOff` guards
     // tasks filed in the build's terms against a `/cmp/…` scene, and a body
@@ -403,7 +405,7 @@ export function chromeView(s, props, deps) {
       setState({ opsOpen: !s.opsOpen, viewsOpen: false, settingsOpen: false, menu: null });
       shutHeader();
     }),
-    proposalBtnStyle: btn(s.opsOpen, viewer, !!docOpen),
+    proposalBtnStyle: btn(s.opsOpen, viewer || !primitivesOn(), !!docOpen),
     // The card, drawn like the view switcher's: upwards from the button, no
     // `z-index` (the toolbar is its own stacking context), and no sheet on a
     // narrow window (`showTools` hides the button there, and a `fixed` child of

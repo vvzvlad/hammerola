@@ -1,5 +1,6 @@
 """A hub's own name and mark: `render.brand_page` on the real templates, and the
-`/logo` route that serves the mark."""
+`/logo` route that serves the mark. Also the feature tags (`render.feature_page`)
+the same pages carry for ENABLE_PRIMITIVES and ENABLE_FILES."""
 
 import pytest
 
@@ -103,3 +104,13 @@ def test_logo_is_not_found_on_a_hub_without_one(hub):
     assert hub.get("/logo").status_code == 404
     assert hub.request("HEAD", "/logo").status_code == 404
     assert "hmr-brand" not in hub.get("/").text
+
+
+def test_a_hub_marks_only_the_features_it_enabled(hub_factory):
+    page = hub_factory(enable_primitives=True).get("/").text
+    assert page.index("hmr-feature-primitives") < page.index("</head>")
+    assert "hmr-feature-files" not in page
+
+
+def test_a_hub_without_the_variables_marks_no_feature(hub):
+    assert "hmr-feature" not in hub.get("/").text

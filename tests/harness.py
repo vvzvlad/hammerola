@@ -84,6 +84,9 @@ def settings_for(data_dir, **overrides):
         # The stock look, as a hub without HUB_NAME / HUB_LOGO.
         hub_name=None,
         hub_logo=None,
+        # No optional features, as a hub without ENABLE_PRIMITIVES / ENABLE_FILES.
+        enable_primitives=False,
+        enable_files=False,
         host="127.0.0.1",
         port=0,  # ask the OS for a free port, then read back which one
         data_dir=str(data_dir),

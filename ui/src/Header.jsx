@@ -13,6 +13,7 @@
 import React from 'react';
 
 import { brandName } from './brand.js';
+import { filesOn } from './features.js';
 import { COMMENT_ICON, commentsButton } from './comments.jsx';
 import { headMenu, headRow } from './headmenu.jsx';
 import { PAGE, isPointerPage, loadVariants, pageVariant } from './hub.js';
@@ -189,9 +190,10 @@ export function headerView(s, p, act) {
     statusText: status.text,
 
     // -- Files: the code of the revision, which the hub hands to the token
-    // alone (SPEC 7.8), so without one there is no button. It opens the Files
-    // window over the page (files.jsx), which BuildPage draws (`onFiles`).
-    filesShown: !viewer,
+    // alone (SPEC 7.8), so without one there is no button, and only on a hub
+    // that offers it (ENABLE_FILES). It opens the Files window over the page
+    // (files.jsx), which BuildPage draws (`onFiles`).
+    filesShown: !viewer && filesOn(),
     openFiles: stop(() => {
       setState(SHUT);
       shutPage();
