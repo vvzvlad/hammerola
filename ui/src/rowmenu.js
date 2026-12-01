@@ -21,7 +21,7 @@ import { SANS } from './style.jsx';
 export function rowMenu(s, deps) {
   const {
     // -- what `computed()` has already worked out
-    tree, viewer, narrow, compared, catalogue, anyDownloads, fileHref, filesKey,
+    tree, viewer, narrow, compared, zoned, catalogue, anyDownloads, fileHref, filesKey,
     plates, clearSection, stop, SECTION_ROW,
     // -- the lookups that stay beside the component
     noteFor, partRecord, fileList,
@@ -161,12 +161,17 @@ export function rowMenu(s, deps) {
     // Isolate only hides the rest and does not select: the selection shader
     // replaces the part's colour, which is what the reader isolated it to see.
     ...(compared ? [] : [
-      mi('Isolate', 'show only this', () => {
-        const keep = new Set(mNode.leaves);
-        setVisibility({ hidden: tree.leaves.filter((id) => !keep.has(id)) });
-      }),
-      mi('Hide', '', () => setVisibility({ hidden: toggle(s.hidden, mNode.leaves) })),
-      mi('Translucent', 'see through it', () => setVisibility({ ghost: toggle(s.ghost, mNode.leaves) })),
+      // A zone picked in the intersections panel (`zoned`) has its own
+      // visibility too, sent in place of the reader's lists: these three would
+      // write those lists behind it, as under a comparison.
+      ...(zoned ? [] : [
+        mi('Isolate', 'show only this', () => {
+          const keep = new Set(mNode.leaves);
+          setVisibility({ hidden: tree.leaves.filter((id) => !keep.has(id)) });
+        }),
+        mi('Hide', '', () => setVisibility({ hidden: toggle(s.hidden, mNode.leaves) })),
+        mi('Translucent', 'see through it', () => setVisibility({ ghost: toggle(s.ghost, mNode.leaves) })),
+      ]),
       // Move arms the manipulator on this object. It selects in the same write
       // because the widget stands on what is SELECTED (`held` in
       // viewport/gizmo.js), and neither door into this menu writes `sel`. Armed,

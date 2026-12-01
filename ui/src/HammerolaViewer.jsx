@@ -157,6 +157,11 @@ import {
   docFrame, railView, readFeed, sendDraft,
 } from './comments.jsx';
 import { comparePanel } from './compareview.js';
+// The intersections panel (overlapsview.js) and the analysis it shows: where
+// the bodies of the assembled view overlap, computed in a worker
+// (`findOverlaps`), and which records of a view are a board (`boardsOf`).
+import { boardsOf, findOverlaps } from './overlaps/index.js';
+import { overlapsPanel, pickedZone, zoneLook, zoneScene } from './overlapsview.js';
 // The look of a row of the header's narrow menu, for the one this page adds
 // to it (Parts, `headerParts`).
 import { headRow } from './headmenu.jsx';
@@ -971,6 +976,13 @@ export default class HammerolaViewer extends React.Component {
       // once in each revision and once in each difference group — and selecting
       // it means all of them.
       cmpSel: null,
+      // -- the intersections panel (overlapsview.js): open, the zone picked (an
+      // index into `ovResult.zones`, or null), its two switches, and the run of
+      // the analysis — `ovStage` `running`, `ready` or `failed`, with the
+      // result or the reason.
+      // `ovFolded`: on a narrow window, the list put away under the picked zone.
+      ovOpen: false, ovSel: null, ovFill: true, ovBoxes: true, ovFolded: false,
+      ovStage: null, ovResult: null, ovError: null,
       bannerGone: false, rail: null, menu: null,
       notePop: null, noteDraft: '', notes: {},
       // The project's whole comment queue, as the hub answers it (`loadFeed`),
@@ -1357,7 +1369,14 @@ export default class HammerolaViewer extends React.Component {
       // document that takes a comment does, being armed on its drawing.
       const seen = (key) => this.state[key] && !(key === 'tool' && this.state.doc
         && !(this.state.tool === 'comment' && this.docCommentable()));
-      if (Object.keys(shut).some(seen)) e.preventDefault();
+      const closed = Object.keys(shut).some(seen);
+      if (closed) e.preventDefault();
+      // The intersections panel goes on an Escape nothing above took, with what
+      // it changed: the reader's parts and camera come back (`closeOverlaps`).
+      if (!closed && this.state.ovOpen) {
+        e.preventDefault();
+        this.closeOverlaps();
+      }
       this.set(shut);
     };
     window.addEventListener('keydown', this._kd);
@@ -1454,6 +1473,8 @@ export default class HammerolaViewer extends React.Component {
     // pressed while the first is queued starts a second — and `pause` keeps a
     // timer per wait for exactly that reason.
     (this._cmpWaits || new Set()).forEach(clearTimeout);
+    // And the worker computing the intersections.
+    if (this._ovRun) this._ovRun.cancel();
     this._gone = true;
   }
 
@@ -1546,11 +1567,12 @@ export default class HammerolaViewer extends React.Component {
         threads: [], openCount: openComments(s.feed), stop, setState: (patch) => this.setState(patch),
       }),
       // Parts, a row of the narrow menu only: wide, the tree is on screen. Not
-      // while two revisions are compared, the panel standing in the tree's
-      // place, nor under a document, which hides the tree with the model.
+      // while two revisions are compared or the intersections are open, either
+      // panel standing in the tree's place, nor under a document, which hides
+      // the tree with the model.
       menuRows: [{
         key: 'parts', label: 'Parts', icon: PARTS_ICON,
-        style: headRow(s.treeOpen) + (!narrow || s.compare || docOpen ? ';display:none' : ''),
+        style: headRow(s.treeOpen) + (!narrow || s.compare || s.ovOpen || docOpen ? ';display:none' : ''),
         onClick: stop(() => this.setState({ treeOpen: !s.treeOpen })),
       }],
       toast: (said) => this.toast(said),
@@ -2646,6 +2668,13 @@ export default class HammerolaViewer extends React.Component {
       // (`writeView`). A comparison's view is `cmpView`.
       if (!d.live) this.writeView(compared ? this.state.cmpView : this.state.view);
       this._refit = false;
+      // The intersections describe the build and the view they were computed
+      // on; another view, or the same one rebuilt, closes the panel. The camera
+      // stays where this scene put it.
+      if (!d.restage && this.state.ovOpen) {
+        const at = this.overlapsOffered();
+        if (!at || at.key !== this._ovKey) this.closeOverlaps(false);
+      }
       // The stored document is adopted here, in the callback, because only now
       // are both preconditions true: a view has rendered (`meta` is in) and the
       // `dropMoves` above has run. Adopted earlier, the stored moves for this
@@ -2884,6 +2913,8 @@ export default class HammerolaViewer extends React.Component {
     // `poll` compares the generation after its await, as in `switchBuild`.
     this._pollGen = (this._pollGen || 0) + 1;
     this.props.shutHeader();
+    // The comparison's panel stands where the intersections' would.
+    if (this.state.ovOpen) this.closeOverlaps(false);
     this.setState({
       compare: true, cmpPair: two, cmpView: view,
       cmpStage: null, cmpError: null, cmpReport: null, cmpSel: null,
@@ -2927,6 +2958,110 @@ export default class HammerolaViewer extends React.Component {
     this.set({
       compare: false, cmpPair: null, cmpView: null, cmpStage: null,
       cmpError: null, cmpReport: null, cmpSel: null,
+    });
+  }
+
+  // -- the intersections panel (overlapsview.js) ------------------------------
+
+  /**
+   * What the intersections are computed on, when the page offers them: the
+   * assembled view on screen with a board among its parts, standing as the
+   * document puts it (`atRest`), and no comparison. `{url, key}`: the view file
+   * at the revision's own address — a pointer's would answer with a newer
+   * build waiting behind «Later» — and the build it is of. Else null.
+   */
+  overlapsOffered() {
+    const s = this.state;
+    if (s.compare || s.view !== ASSEMBLED_VIEW_ID || !s.meta || !this.atRest()) return null;
+    const entry = (Array.isArray(s.meta.views) ? s.meta.views : []).find((v) => v && v.id === s.view);
+    if (!entry || !entry.file || !boardsOf(Array.isArray(entry.parts) ? entry.parts : []).length) {
+      return null;
+    }
+    // `dev` is one slot rebuilt in place and has no revision address.
+    const dir = s.meta.dev || !s.meta.commit ? PAGE.base : buildPath(PAGE.pid, s.meta.commit);
+    const url = dir + entry.file;
+    return { url, key: `${buildKey(s.meta)}|${url}` };
+  }
+
+  /**
+   * Do the parts stand where the view document puts them: no joint away from 0
+   * and no part the proposal moves on screen? The intersections are computed
+   * from the document, so they describe that pose alone.
+   */
+  atRest() {
+    const motion = this.state.motion;
+    if (motion && motion.joints.some((joint) => motion.values[joint.id] !== 0)) return false;
+    return this.shownMoves(this.state.proposal || emptyProposal()).length === 0;
+  }
+
+  /**
+   * Open the panel: the frame on screen is kept for the way out, and the
+   * analysis runs unless this build's view has its answer already. The answers
+   * are kept for the page (`_ovDone`); a run the panel was closed under is
+   * ended and forgotten.
+   */
+  openOverlaps() {
+    const at = this.overlapsOffered();
+    if (!at) return;
+    this._ovKey = at.key;
+    this._ovCamera = this.frameCamera();
+    this._ovDone = this._ovDone || new Map();
+    const done = this._ovDone.get(at.key);
+    this.set({
+      ovOpen: true, ovSel: null, ovFolded: false, secPop: false, motionPop: false,
+      ovStage: done ? 'ready' : 'running', ovResult: done || null, ovError: null,
+    });
+    if (done) return;
+    const run = { key: at.key, ...findOverlaps(at.url, this.state.meta.parts || {}) };
+    this._ovRun = run;
+    run.promise.then((result) => {
+      if (this._ovRun !== run) return;
+      this._ovRun = null;
+      this._ovDone.set(run.key, result);
+      this.set({ ovStage: 'ready', ovResult: result });
+    }, (error) => {
+      if (this._ovRun !== run) return;
+      this._ovRun = null;
+      this.setState({ ovStage: 'failed', ovError: String((error && error.message) || error) });
+    });
+  }
+
+  /**
+   * Close the panel: a running analysis ends, the reader's parts come back
+   * (nothing wrote their lists), and with `restore` the frame they opened it
+   * in. Without it the scene's own frame stays — a view or a build that
+   * replaced the one the panel described.
+   */
+  closeOverlaps(restore = true) {
+    if (this._ovRun) this._ovRun.cancel();
+    this._ovRun = null;
+    const camera = restore ? this._ovCamera : null;
+    this._ovCamera = null;
+    this.setState({
+      ovOpen: false, ovSel: null, ovFolded: false, ovStage: null, ovResult: null, ovError: null,
+    }, () => {
+      this.sync();
+      const el = this.el();
+      if (camera && el && typeof el.setCamera === 'function') el.setCamera(camera);
+    });
+  }
+
+  /** Pick the zone at `index`: its two sides alone on screen (`sync`), and the
+   *  camera on it in the turn the reader has (`frameBox` of the viewport). A
+   *  panel opened before the model was drawn kept no frame; the one before the
+   *  first zone is the frame to go back to. */
+  selectZone(index) {
+    const zones = this.state.ovResult && Array.isArray(this.state.ovResult.zones)
+      ? this.state.ovResult.zones : [];
+    const zone = zones[index];
+    if (!zone) return;
+    if (!this._ovCamera) this._ovCamera = this.frameCamera();
+    // A narrow window folds the list away, or the panel would stand over the
+    // zone the camera has just turned to.
+    this.setState({ ovSel: index, ovFolded: !!this.state.narrow }, () => {
+      this.sync();
+      const el = this.el();
+      if (el && typeof el.frameBox === 'function') el.frameBox(zone.min, zone.max);
     });
   }
 
@@ -3305,6 +3440,12 @@ export default class HammerolaViewer extends React.Component {
       delete scene.base;
       delete scene.buildKey;
     }
+    // A zone picked in the intersections panel leaves only its two sides on
+    // screen (`zoneLook`), in place of the reader's lists rather than written
+    // into them, as the comparison's tabs do: the reader's lists and the undo
+    // stack are untouched, and come back as they were when the panel closes.
+    const zone = pair ? null : pickedZone(s);
+    if (zone && s.tree) Object.assign(scene, zoneLook(s.tree, zone));
     if (scene.view) this._modelFree = true;
     window.dispatchEvent(new CustomEvent(STATE, {
       detail: {
@@ -3313,6 +3454,8 @@ export default class HammerolaViewer extends React.Component {
         retina: s.retina, perspective: s.perspective, hoverHighlight: s.hoverHighlight, studio: s.studio,
         tool: s.tool, jointDrag: s.jointDrag,
         diffShow: s.diffShow, pins,
+        // What the viewport draws for the intersections panel (zones.js).
+        zones: pair ? null : zoneScene(s),
         ...(extra || {}),
       },
     }));
@@ -3635,15 +3778,25 @@ export default class HammerolaViewer extends React.Component {
   proposalMoves(doc) {
     const el = this.el();
     if (!el || typeof el.setMoves !== 'function') return;
-    const shown = this.state.proposalOff ? dropMoves(doc) : doc;
-    const off = new Set(this.state.movesOff || []);
     try {
-      el.setMoves(moves(shown).filter((node) => !off.has(node.id)).map((node) => ({
+      const shown = this.shownMoves(doc);
+      // A part moved on screen is a pose the intersections do not describe
+      // (`atRest`).
+      if (shown.length && this.state.ovOpen) this.closeOverlaps(false);
+      el.setMoves(shown.map((node) => ({
         paths: node.paths, delta: node.delta, turn: node.turn,
       })));
     } catch (error) {
       console.error('proposal moves', error);
     }
+  }
+
+  /** The move nodes of `doc` the scene shows: none while the branch's eye is
+   *  shut, and none whose own eye is (`movesOff`). */
+  shownMoves(doc) {
+    const shown = this.state.proposalOff ? dropMoves(doc) : doc;
+    const off = new Set(this.state.movesOff || []);
+    return moves(shown).filter((node) => !off.has(node.id));
   }
 
   /**
@@ -3667,6 +3820,9 @@ export default class HammerolaViewer extends React.Component {
    * parts that have moved since.
    */
   setJointValues(values) {
+    // The intersections describe the parts at rest (`atRest`), and these have
+    // just moved.
+    if (this.state.ovOpen) this.closeOverlaps(false);
     this.setState((s) => ({ motion: { ...s.motion, values }, measure: null }), () => {
       this.pushJoints();
       this.sync({ __clearMeasure: true });
@@ -5159,6 +5315,9 @@ export default class HammerolaViewer extends React.Component {
     // handed the whole state and reads the subject out of that one field.
     const menu = rowMenu(s, {
       tree, viewer, narrow, compared, catalogue, anyDownloads, fileHref, filesKey,
+      // A zone of the intersections panel on screen: its visibility is the
+      // panel's, as a comparison's is its tabs'.
+      zoned: !compared && !!pickedZone(s),
       plates, clearSection, stop, SECTION_ROW,
       noteFor, partRecord, fileList,
       node: this.node.bind(this),
@@ -5226,6 +5385,17 @@ export default class HammerolaViewer extends React.Component {
       compareRevisions: this.compareRevisions.bind(this),
     });
 
+    // -- the intersections panel, which stands where the tree stands too
+    const overlaps = overlapsPanel(s, {
+      stop,
+      offered: !s.ovOpen && !!this.overlapsOffered(),
+      openOverlaps: this.openOverlaps.bind(this),
+      closeOverlaps: this.closeOverlaps.bind(this),
+      selectZone: this.selectZone.bind(this),
+      set: this.set.bind(this),
+      setState: this.setState.bind(this),
+    });
+
     // THE CHROME, BUILT NEXT DOOR — ui/src/chromeview.js. It is handed the
     // rail's own answers above rather than building them.
     const chrome = chromeView(s, this.props, {
@@ -5280,6 +5450,8 @@ export default class HammerolaViewer extends React.Component {
       modelLoad: s.modelLoad && s.modelLoad.total > 0 ? s.modelLoad : null,
 
       notCompare: !s.compare, compare: s.compare,
+      // The tree gives its place to either panel.
+      treeOn: !s.compare && !s.ovOpen,
       hasTree: !!tree,
       // THE PROPOSAL'S BRANCH IS CARRIED THROUGH BOTH OF THESE rather than
       // dropped. They are the PARTS tree's buttons — they sit in its own header
@@ -5420,6 +5592,10 @@ export default class HammerolaViewer extends React.Component {
       // The panel that stands where the tree stands is `compareView` in
       // ui/src/compareview.js.
       ...compare,
+
+      // -- where the bodies of the assembled view overlap: `overlapsPanel` in
+      // ui/src/overlapsview.js.
+      ...overlaps,
 
       // The new build is offered, never substituted: somebody may be halfway
       // through a section with half the tree hidden, and a model that changes by
@@ -5585,7 +5761,7 @@ export default class HammerolaViewer extends React.Component {
                 covers the model (`docOpen`) ── */}
           <div style={css('position:absolute;left:12px;top:10px;max-height:calc(100% - 20px);display:flex;flex-direction:column;align-items:flex-start;overflow:auto;z-index:10' + (v.docOpen ? ';display:none' : ''))}>
 
-            {v.notCompare && v.treeShown && (
+            {v.treeOn && v.treeShown && (
               <div style={css('display:flex;flex-direction:column;min-height:0')}>
                 <div style={css('flex:none;display:flex;align-items:center;gap:2px;padding:0 0 3px')}>
                   <span onClick={v.expandAll} title="expand all" style={css(TOOL_SQUARE)}>
@@ -5618,6 +5794,18 @@ export default class HammerolaViewer extends React.Component {
                     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--text-soft)" strokeWidth="1.4" style={{ flex: 'none' }}><circle cx="8" cy="8" r="1.6" /><path d="M8 8L14 4" /><path d="M2.5 8a5.5 5.5 0 0 1 11 0" /></svg>
                     <span onClick={v.openMotionPop} style={css(`font:600 12px ${MONO};color:var(--text);cursor:pointer;white-space:nowrap`)}>motion</span>
                     <span onClick={v.openMotionPop} style={css(`font:400 10.5px ${MONO};color:var(--text-muted);cursor:pointer;white-space:nowrap;padding-right:2px`)}>{v.motionSub}</span>
+                  </div>
+                )}
+
+                {/* Where the bodies of the assembled view overlap: the row
+                    opens the intersections panel in the tree's place. The
+                    eye's slot is left empty, so the name stands under the
+                    others. */}
+                {v.ovRowShown && (
+                  <div onClick={v.openOverlaps} style={css(v.ovRowStyle)}>
+                    <span style={css('width:24px;flex:none')} />
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--text-soft)" strokeWidth="1.4" style={{ flex: 'none' }}><rect x="1.5" y="1.5" width="9" height="9" rx="1" /><rect x="5.5" y="5.5" width="9" height="9" rx="1" /></svg>
+                    <span style={css(`font:600 12px ${MONO};color:var(--text);white-space:nowrap;padding-right:2px`)}>intersections</span>
                   </div>
                 )}
 
@@ -5922,6 +6110,67 @@ export default class HammerolaViewer extends React.Component {
                       is about one part and what went wrong with it, and it stays
                       on that part's row. */}
                   <div style={css('display:flex;align-items:center;gap:8px;margin-top:7px;padding-top:7px;border-top:1px solid var(--line-soft)')}><span style={css(v.legendNotComparedStyle)}>{v.legendNotCompared}</span><span style={css(LABEL_SANS)}>{v.legendNotComparedWhy}</span></div>
+                </div>
+              </div>
+            )}
+
+            {/* ── where the bodies of the assembled view overlap ── */}
+            {v.ovOpen && (
+              <div style={css('display:flex;flex-direction:column;min-height:0;width:288px;background:var(--float-bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px var(--shadow-soft);overflow:hidden')}>
+                <div style={css('flex:none;padding:12px 14px;border-bottom:1px solid var(--line-soft)')}>
+                  <div style={css(ROW)}>
+                    {v.ovFolded ? (
+                      <>
+                        <span onClick={v.ovPrev} title="previous zone" style={css(v.ovStepBtnStyle)}>&#8249;</span>
+                        <span style={css(v.ovFoldPlaceStyle)}>{v.ovPlace}</span>
+                        <span onClick={v.ovNext} title="next zone" style={css(v.ovStepBtnStyle)}>&#8250;</span>
+                      </>
+                    ) : (
+                      <span style={css(v.ovHeadStyle)}>Intersections</span>
+                    )}
+                    <span style={css(FILL)} />
+                    <span onClick={v.exitOverlaps} style={css(`font:500 11px ${MONO};color:var(--accent-text);cursor:pointer;flex:none;white-space:nowrap`)}>Back to assembly &#10005;</span>
+                  </div>
+                  {/* Folded on a narrow window: the picked zone, which opens
+                      the list again. */}
+                  {v.ovFolded && (
+                    <div onClick={v.unfoldOverlaps} title="show the list" style={css(v.ovPickedStyle)}>
+                      <div style={css(`font:600 11.5px/1.4 ${MONO};color:var(--text);overflow-wrap:anywhere`)}>{v.ovPickedTitle}</div>
+                      <div style={css(`font:400 10.5px ${MONO};color:var(--text-muted);margin-top:1px`)}>{v.ovPickedDetail} &#9662;</div>
+                    </div>
+                  )}
+                  {/* Over a list only: the two switches, and a step through
+                      the zones. */}
+                  <div style={css(v.ovControlsStyle)}>
+                    <label style={css(v.ovSwitchStyle)}>
+                      <input type="checkbox" checked={v.ovFillOn} onChange={v.toggleFill} style={css(v.ovCheckStyle)} />
+                      Overlap volumes
+                    </label>
+                    <label style={css(v.ovSwitchStyle)}>
+                      <input type="checkbox" checked={v.ovBoxesOn} onChange={v.toggleBoxes} style={css(v.ovCheckStyle)} />
+                      Zone boxes
+                    </label>
+                    <div style={css(ROW)}>
+                      <span onClick={v.ovPrev} title="previous zone" style={css(v.ovStepBtnStyle)}>&#8249;</span>
+                      <span style={css(v.ovPlaceStyle)}>{v.ovPlace}</span>
+                      <span onClick={v.ovNext} title="next zone" style={css(v.ovStepBtnStyle)}>&#8250;</span>
+                    </div>
+                  </div>
+                </div>
+                <div style={css(v.ovListStyle)}>
+                  <div style={css(v.ovNoteStyle)}>
+                    <div style={css(`font:600 11.5px ${SANS};margin-bottom:6px`)}>{v.ovNoteHead}</div>
+                    <div style={css(`font:400 11.5px/1.6 ${SANS};color:var(--text-soft)`)}>{v.ovNote}</div>
+                  </div>
+                  <div style={css(v.ovSkippedStyle)}>{v.ovSkipped}</div>
+                  {/* One item per zone, largest first, as the analysis sorts
+                      them; a click leaves its two sides alone on screen. */}
+                  {v.ovRows.map((row) => (
+                    <div key={row.key} onClick={row.onSelect} style={css(row.rowStyle)}>
+                      <div style={css(row.titleStyle)}>{row.title}</div>
+                      <div style={css(row.detailStyle)}>{row.detail}</div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

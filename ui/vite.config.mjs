@@ -6,6 +6,12 @@
 //     dist/hammerola-editor.js   -- CodeMirror, from src/editor/editor.js, which
 //                                   the Files window (src/files.jsx) imports
 //                                   the first time it opens a text file
+//     dist/hammerola-overlaps-worker.js -- the worker that computes where a
+//                                   view's bodies overlap, from
+//                                   src/overlaps/worker.js, started by
+//                                   src/overlaps/index.js
+//     dist/hammerola-overlaps.wasm -- the geometry kernel (`manifold-3d`) that
+//                                   worker loads from beside itself
 //
 // and nothing else. No index.html (the hub renders templates/build.html and
 // loads the entry with a <script type="module">), no other chunk (nothing else
@@ -57,6 +63,20 @@ export default defineConfig({
         entryFileNames: 'hammerola.js',
         chunkFileNames: 'hammerola-[name].js',
         assetFileNames: 'hammerola.[ext]',
+      },
+    },
+  },
+
+  // The overlap worker is a bundle of its own, built by the same rules: fixed
+  // names, and `inlineDynamicImports` so that the kernel's loader, which imports
+  // `node:module` for node only, does not become a chunk of its own.
+  worker: {
+    format: 'es',
+    rollupOptions: {
+      output: {
+        entryFileNames: 'hammerola-overlaps-worker.js',
+        inlineDynamicImports: true,
+        assetFileNames: 'hammerola-overlaps.[ext]',
       },
     },
   },
