@@ -585,6 +585,14 @@ describe('the page of a build with no model', () => {
     // Comment and Add primitive are hidden from a reader without a token, as on the model's page
     expect([bar({ viewer: true }).commentBtnStyle, bar({ viewer: true }).proposalBtnStyle].map((st) => css(st).display))
       .toEqual(['none', 'none'])
+    // and Add primitive from every reader of a hub without ENABLE_PRIMITIVES
+    const tag = document.head.querySelector('meta[name="hmr-feature-primitives"]')
+    tag.remove()
+    try {
+      expect(css(bar({}).proposalBtnStyle).display).toBe('none')
+    } finally {
+      document.head.appendChild(tag)
+    }
   })
 
   it('downloads the open document and copies its link outside the bar, at the left of its strip, wide or narrow', () => {

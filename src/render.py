@@ -395,6 +395,20 @@ def brand_page(page: str, name: str | None, logo: bool) -> str:
     return page.replace("</head>", tags + "</head>", 1)
 
 
+def feature_page(page: str, primitives: bool, files: bool) -> str:
+    """The `<meta>` tags `ui/src/features.js` reads, for the features switched on.
+
+    `primitives` is ENABLE_PRIMITIVES, `files` is ENABLE_FILES. With neither on
+    the page is returned as it came.
+    """
+    tags = ""
+    if primitives:
+        tags += '<meta name="hmr-feature-primitives" content="on">'
+    if files:
+        tags += '<meta name="hmr-feature-files" content="on">'
+    return page.replace("</head>", tags + "</head>", 1) if tags else page
+
+
 def link_preview(meta: dict, page: str) -> str:
     """The `<meta>` tags a messenger unfurls a link to this build from.
 

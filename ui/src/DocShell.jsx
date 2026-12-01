@@ -53,6 +53,7 @@ import {
 } from './comments.jsx';
 import { COMMENTABLE, DocumentLayers, docUrl } from './DocumentView.jsx';
 import { dropStaleFocus, feedView } from './feedview.js';
+import { filesOn, primitivesOn } from './features.js';
 import { buildKey, buildPath, PAGE, pageVariant } from './hub.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { btn, TOAST_MS, toastStyle } from './panelstyle.js';
@@ -95,7 +96,8 @@ const BAR = `${BAR_LAYER}18`;
  * Comment is in service over a
  * document that takes a comment (`COMMENTABLE`), lit while armed (`tool`) and
  * armed or put down by `onComment`; Comment and Add primitive are hidden from
- * a reader without a token (`viewer`), as they are there; Fit and Frame act on
+ * a reader without a token (`viewer`), as they are there, and Add primitive
+ * on a hub without ENABLE_PRIMITIVES as well; Fit and Frame act on
  * the document when its view can do them (`tools`, `onTools` in
  * DocumentView.jsx) and are out of service when it cannot; so is Insets, in
  * service over a KiCad schematic or board whose view hands `tools.insets`
@@ -119,7 +121,7 @@ export function docBar({
     insetsBtnStyle: btn(Boolean(tools && tools.insets && tools.insets.on), false, !(tools && tools.insets)),
     tComment: onComment,
     commentBtnStyle: btn(tool === 'comment', viewer, !COMMENTABLE.has(doc.type)),
-    proposalBtnStyle: btn(false, viewer, true),
+    proposalBtnStyle: btn(false, viewer || !primitivesOn(), true),
     settingsBtnStyle: btn(false, false, true),
     fitView: tools ? () => tools.fit() : undefined,
     fitBtnStyle: quietBtn(!tools),
@@ -404,7 +406,7 @@ export default class DocShell extends React.Component {
       comments: this.comments(),
       // The documents are open to every reader (`OPEN_SUFFIXES` and
       // `_listed_document` in src/app.py); the token opens the comments.
-      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens writing a comment and Files, the revision\'s files in git. Without one you can still read and download every document; the other files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
+      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens writing a comment' + (filesOn() ? ' and Files, the revision\'s files in git' : '') + '. Without one you can still read and download every document; the other files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
       toast: (said) => this.toast(said),
     };
   }
