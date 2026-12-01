@@ -105,7 +105,7 @@ afterEach(() => {
  * callback would make that assertion unfalsifiable.
  */
 function component({ narrow = false, treeOpen = false, rail = null, tool = null,
-                     compare = false, token = 'sekrit' } = {}) {
+                     compare = false, ovOpen = false, token = 'sekrit' } = {}) {
   return makeComponent(HammerolaViewer, {
     setState: replaceState,
     sync: vi.fn(),
@@ -119,6 +119,7 @@ function component({ narrow = false, treeOpen = false, rail = null, tool = null,
       },
       tool,
       compare,
+      ovOpen,
       rail, menu: { id: null, x: 0, y: 0 },
       // A token by default, because half of what the header draws is hidden from
       // a viewer for a reason that has nothing to do with the width — and a
@@ -476,6 +477,14 @@ describe('the tree on a narrow window', () => {
     // row to open — on either width.
     expect(css(partsRow({ narrow: true, compare: true }).style).display).toBe('none')
     expect(css(partsRow({ compare: true }).style).display).toBe('none')
+  })
+
+  it('offers no row while the intersections are open, which are drawn with the tree shut', () => {
+    // The intersections panel stands where the tree does, as the comparison's.
+    expect(css(partsRow({ narrow: true, ovOpen: true }).style).display).toBe('none')
+    expect(css(partsRow({ ovOpen: true }).style).display).toBe('none')
+    expect(texts(component({ narrow: true, ovOpen: true }).render())).toContain('Intersections')
+    expect(texts(component({ ovOpen: true }).render())).toContain('Intersections')
   })
 })
 

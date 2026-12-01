@@ -181,6 +181,12 @@ REQUIRED_PATHS = [
     # adds a row here and a COPY line in the Dockerfile.
     "/app/static/_v/hammerola.js",
     "/app/static/_v/hammerola-editor.js",
+    # The overlap worker and the geometry kernel it loads from beside itself (`manifold-3d`'s
+    # `.wasm`). The page starts the worker by URL, so a missing file is an analysis that fails
+    # in the reader's browser with «The intersections were not computed», and nothing before
+    # this gate would notice.
+    "/app/static/_v/hammerola-overlaps-worker.js",
+    "/app/static/_v/hammerola-overlaps.wasm",
     # The onboarding files (src/onboarding.py), one per copied tree. Check (h) asks the same
     # route; this row names the missing file, (h) names the answer a visitor gets.
     # SKILL.md also survives `.dockerignore`'s root-only `*.md` rule; widening it to

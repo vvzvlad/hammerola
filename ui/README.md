@@ -1,8 +1,9 @@
 # ui/ — the hub's browser interface
 
 React sources for the page the hub serves at `/<project>/<build>/`. Built with
-vite into two ES modules, the entry and the editor chunk; the hub itself serves
-them as plain static files and knows nothing about node.
+vite into two ES modules, the entry and the editor chunk, plus the overlap
+worker and its `.wasm`; the hub itself serves them as plain static files and
+knows nothing about node.
 
 ```bash
 make ui        # from the repository root: build and copy into static/_v/
@@ -13,6 +14,9 @@ server. The output is `static/_v/hammerola.js`, loaded by `templates/build.html`
 with a `<script type="module" src="/_v/hammerola.js">`, and
 `static/_v/hammerola-editor.js`, CodeMirror from `src/editor/editor.js`, which
 the Files window imports the first time it opens a text file.
+`static/_v/hammerola-overlaps-worker.js` and `static/_v/hammerola-overlaps.wasm`
+are the web worker that finds where a view's bodies overlap (`src/overlaps/`, on
+`manifold-3d`) and the kernel it loads.
 
 ## Why the output is flat, beside the committed assets
 

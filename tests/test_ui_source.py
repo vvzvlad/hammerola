@@ -532,6 +532,52 @@ def test_the_assembled_view_is_spelled_the_same_on_both_sides_of_the_wire():
         f"the current layout, on a page that is showing the assembly")
 
 
+def test_the_overlap_analysis_names_a_board_s_records_as_the_build_writes_them():
+    """The analysis finds a board by the names of its records.
+
+    `Board.records` (`src/cadbuild/kicadboard.py`) writes `<prefix>_pcb`, one
+    record per layer (`_mask`, `_silk`, `_copper`) and `<prefix>_parts_<rrggbb>`;
+    `ui/src/overlaps/boards.js` spells the suffixes once. A rename on either side
+    leaves the build green and every board a view has unrecognised, so the
+    analysis finds no overlaps and says nothing.
+    """
+    from src.cadbuild import kicadboard
+
+    source = strip_comments(read(UI / "overlaps" / "boards.js"))
+    laminate = re.search(r"const\s+BOARD_LAMINATE\s*=\s*'([^']+)'", source)
+    parts = re.search(r"const\s+BOARD_PARTS\s*=\s*/\^(.+?)\$/", source)
+    assert laminate and parts, (
+        "ui/src/overlaps/boards.js no longer declares BOARD_LAMINATE as a string "
+        "literal and BOARD_PARTS as a /^...$/ literal; this check reads them as text")
+    layers = [item.strip("'") for item in js_array(source, "BOARD_LAYERS")]
+
+    writer = read(ROOT / "src" / "cadbuild" / "kicadboard.py")
+    assert f'f"{{prefix}}{laminate.group(1)}"' in writer, (
+        f"Board.records no longer names the laminate `<prefix>{laminate.group(1)}`")
+    assert 'f"{prefix}_{name}"' in writer, (
+        "Board.records no longer names the other records `<prefix>_<name>`")
+    assert sorted(layers) == sorted({"_" + name for name in kicadboard.LAYER_RECORDS.values()
+                                     if name}), (
+        f"the board layers are {layers} in boards.js and "
+        f"{sorted(set(kicadboard.LAYER_RECORDS.values()) - {None})} in kicadboard.py")
+    assert 'record = f"parts_{color[1:]}"' in writer, (
+        "kicadboard.py no longer names the fitted parts `parts_<colour>`")
+    name = "_parts_" + kicadboard._quantised("#123456")[1:]
+    assert re.fullmatch(parts.group(1), name), (
+        f"a record named {name!r}, the shape the build writes, is not a board's "
+        f"fitted parts to boards.js ({parts.group(1)!r})")
+
+
+def test_the_overlap_analysis_keeps_the_gate_s_volume_threshold():
+    """An overlap below the volume the hub's gate calls a touch is not shown."""
+    from src.cadbuild.gate import INTERFERENCE_VOLUME_TOL
+
+    declared = re.search(r"export\s+const\s+MIN_VOLUME\s*=\s*([0-9.e-]+)\s*$",
+                         strip_comments(read(UI / "overlaps" / "engine.js")), flags=re.M)
+    assert declared, "ui/src/overlaps/engine.js no longer declares MIN_VOLUME as a number literal"
+    assert float(declared.group(1)) == INTERFERENCE_VOLUME_TOL
+
+
 @pytest.mark.parametrize("name, python", [("DEFAULT_VARIANT", "MAIN_BRANCH"),
                                           ("VARIANT_SEGMENT", "VARIANT_SEGMENT")])
 def test_the_variant_addressing_is_the_store_s(name, python):
