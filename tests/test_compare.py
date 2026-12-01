@@ -109,7 +109,7 @@ def fetch(hub, name, pid=PID, old=OLD, new=NEW, view=VIEW, token=TOKEN):
 # -- the door ----------------------------------------------------------------
 @pytest.mark.parametrize("token", [None, "not-the-token"])
 def test_a_comparison_is_refused_without_the_token(hub, token):
-    """One secret guards this like it guards a push (SPEC 7.4).
+    """An account guards this as it guards a push (SPEC 7.4).
 
     A comparison reads two revisions and spends what a build spends, so it is on
     the writing side of the token.

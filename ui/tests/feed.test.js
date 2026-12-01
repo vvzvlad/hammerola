@@ -1,7 +1,7 @@
 // The project's comment queue on the build page.
 //
 // The rail reads the queue (`GET /api/v1/comments?project=<pid>`, under the
-// same EDIT_TOKEN the page already holds), and every claim below is about it:
+// same personal token the page already holds), and every claim below is about it:
 //
 //   * the queue is per PROJECT (SPEC 7A.3), so it is fetched once, refetched
 //     after a write, and NOT re-asked for on a revision switch;

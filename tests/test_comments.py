@@ -1,6 +1,6 @@
 """The WRITE half of the comment queue (SPEC 7A.2, 7A.4).
 
-`POST /api/v1/comments/<pid>/<commit>` takes EDIT_TOKEN (SPEC 8A.1): a hub that
+`POST /api/v1/comments/<pid>/<commit>` takes the `write` role (SPEC 8A.1): a hub that
 executes the code it is sent cannot accept anonymous input into a queue an agent
 works from. The SIZE ceilings and the rule that a file's bytes decide what it IS are
 about what the hub does with a body, not about who sent it. There are no per-build,

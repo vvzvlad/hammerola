@@ -65,7 +65,7 @@ def test_login_stores_both_settings_in_a_file_only_this_account_can_read(
     assert stored["HUB_URL"] == hub.url
     assert stored["EDIT_TOKEN"] == TOKEN
     # THE POINT OF THE COMMAND, and the thing that is invisible when it breaks:
-    # the file holds the one secret of the whole system.
+    # the file holds the personal token of the account.
     assert mode_of(env_file) == 0o600
 
     out = capsys.readouterr().out
@@ -161,7 +161,7 @@ def test_an_address_without_a_scheme_is_refused_before_anything_else(
 def test_an_empty_password_is_refused(hub, env_file, answers, capsys):
     answers["password"] = ""
     assert main(["login", hub.url]) == 1
-    assert "no password" in capsys.readouterr().err
+    assert "no token" in capsys.readouterr().err
     assert not env_file.exists()
 
 

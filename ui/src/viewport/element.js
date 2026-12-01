@@ -102,7 +102,7 @@ const INITIAL_STATE = {
   mode: "single",
   diffShow: "both",
   // The secret a guarded document needs, or null. A build's view files are
-  // public; a comparison's `scene.json` is behind EDIT_TOKEN (hub.js), and this
+  // public; a comparison's `scene.json` is behind a role (hub.js), and this
   // element fetches every view file it renders (`load` below). The token comes
   // down with the state because `store.js` is the only module allowed to touch
   // localStorage.
@@ -1065,7 +1065,7 @@ export class HmrViewport extends HTMLElement {
 
   /** Take the overlay off again. Callers: the branch's eye shut (via
    * `stageProposal`, also taken by a refused document while the eye is down),
-   * the reader giving up the edit token, and a stage that builds no geometry. */
+   * the reader giving up the token, and a stage that builds no geometry. */
   clearOverlay() {
     return this.setOverlay([]);
   }

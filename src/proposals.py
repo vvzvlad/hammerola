@@ -1,6 +1,6 @@
 """The one Proposal a project has, and the guards on its write path.
 
-Somebody holding the edit token opens a published model and assembles a rough
+Somebody with a role on the project opens a published model and assembles a rough
 parametric body over it in the browser panel — the motor the bracket has to
 clear, the wall it bolts to, a part of the build dragged to where they want it.
 The document (built by `ui/src/proposal.js`) is stored here:
@@ -15,11 +15,11 @@ to (SPEC 5.3). A proposal is a working document, so saving replaces it.
 Outside the build directory for the comment queue's reasons (SPEC 7A.3): build
 directories open their JSON and pictures to anybody with the address and are
 cached `immutable`, while this is read and written
-under EDIT_TOKEN; and a proposal is about the project, edited across rebuilds.
+under a role on the project; and a proposal is about the project, edited across rebuilds.
 The `published` stamp notes which build the moves were measured on.
 
 The document (`{version, units, nodes}`, as `ui/src/proposal.js` builds it) is
-stored opaquely: its author is the project owner under EDIT_TOKEN, and a Python
+stored opaquely: its author is a `write` member of the project, and a Python
 schema would have to track that module forever.
 
 What is checked is about the bytes and this store, as in `src/comments.py`:

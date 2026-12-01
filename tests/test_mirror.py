@@ -376,7 +376,7 @@ def test_the_token_goes_only_as_a_header_for_the_host_and_port_of_the_address(
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": f"http.{scheme_and_host}/.extraHeader",
         "GIT_CONFIG_VALUE_0": f"Authorization: Basic {sign}"}
-    assert "EDIT_TOKEN" not in env
+    assert "HUB_ADMIN" not in env
 
 
 @pytest.mark.parametrize("value", [
@@ -388,7 +388,7 @@ def test_the_token_goes_only_as_a_header_for_the_host_and_port_of_the_address(
 def test_an_entry_without_a_login_a_token_or_a_host_stops_the_start(
         monkeypatch, capsys, value):
     from src.config_errors import load_settings_or_exit
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     monkeypatch.setenv("MIRROR_CREDENTIALS", value)
 
     with pytest.raises(SystemExit):
@@ -401,7 +401,7 @@ def test_an_entry_without_a_login_a_token_or_a_host_stops_the_start(
 
 @pytest.mark.parametrize("value", [None, "", "  "])
 def test_a_blank_credentials_variable_means_no_copies(monkeypatch, value):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     if value is None:
         monkeypatch.delenv("MIRROR_CREDENTIALS", raising=False)
     else:

@@ -95,8 +95,8 @@ def test_a_hub_url_that_cannot_be_requested_is_refused_when_the_Hub_is_made(
 
     The message must name HUB_URL and must NOT read as a credential problem:
     `8O80` in an address is a typo, and telling somebody to run
-    `hammerola login` over it sends them to replace the one secret of the
-    system for no reason.
+    `hammerola login` over it sends them to replace the personal token
+    for no reason.
     """
     with pytest.raises(HubError) as raised:
         Hub(url, "token", timeout=10)

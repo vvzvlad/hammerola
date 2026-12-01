@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import tarfile
 import threading
@@ -40,7 +41,8 @@ from types import SimpleNamespace
 import httpx
 
 from src import onboarding
-from src.app import create_server
+from src.accounts import ACCOUNTS_FILE, AccountStore, hash_password
+from src.app import create_server, files_key
 from src.buildproc import STATUS_CRASHED, STATUS_FAILED, STATUS_OK, BuildOutcome
 from src.jobs import STATE_DONE, STATE_FAILED, SUBMIT_ACCEPTED, BuildTask
 from src.store import (DEV_LINK, IMPORT_TRAILER, MAIN_REF, _built_key,
@@ -50,9 +52,11 @@ from src.store import (DEV_LINK, IMPORT_TRAILER, MAIN_REF, _built_key,
 # git minted, and `Hub._import` gives such a build its import commit.
 COMMIT_NAME = re.compile(r"\A[0-9a-f]{40}\Z")
 
-# The one secret of the whole system. A test that wants "a token the hub does
-# not know" spells one out on the spot rather than reaching for a second constant.
+# The personal token of the admin, `OWNER`, which every helper below sends by
+# default. A test that wants "a token the hub does not know" spells one out on
+# the spot rather than reaching for a second constant.
 TOKEN = "test-edit-token"
+OWNER = "owner"
 
 # A sentinel for "this field was not supplied at all", as distinct from
 # `payload=None`, which means "send the JSON literal null". Defined here rather
@@ -75,7 +79,7 @@ def settings_for(data_dir, **overrides):
     is.
     """
     values = dict(
-        edit_token=TOKEN,
+        hub_admin=OWNER,
         # No KiCad service, as a hub without KICAD_URL; a test of a board's
         # exports passes its stub's.
         kicad_url=None,
@@ -124,6 +128,12 @@ class Hub:
     # behind a corporate proxy would fail in a way that has nothing to do with
     # the code being tested.
     TRUST_ENV = False
+
+    def files_key(self, pid, build):
+        """The key of a Share link to `<pid>/<build>`, from the hub's secret
+        as the volume holds it."""
+        secret = (self.data / "hub-secret").read_text(encoding="utf-8").strip()
+        return files_key(secret, pid, build)
 
     def get(self, path, **kw):
         # `timeout` is a default rather than fixed, so a test whose SUBJECT is
@@ -624,12 +634,34 @@ def recording_publisher(status=STATUS_OK, log="published(): stub\n",
     return run
 
 
+def seed_admin(data_dir):
+    """Put the admin `OWNER` on the volume with `TOKEN` as its personal token.
+
+    The row goes in as SQL, with a password hashed at one iteration (a hash
+    carries its own count), so a hub starts without a hash of the real cost and
+    without a one-time password to announce; the suite starts a hub for every
+    test. A volume that has the row keeps it.
+    """
+    AccountStore(Path(data_dir) / ACCOUNTS_FILE)
+    connection = sqlite3.connect(str(Path(data_dir) / ACCOUNTS_FILE))
+    try:
+        with connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO accounts (login, password, one_time, "
+                "token) VALUES (?, ?, 0, ?)",
+                (OWNER, hash_password("owner-password", 1), TOKEN))
+    finally:
+        connection.close()
+
+
 def start_hub(data_dir, build_runner=None, compare_runner=None,
               inspect_runner=None, published_runner=None, build_workers=None,
               build_queue_size=None, **kw):
     """Bind, serve on a daemon thread, and hand back a Hub. Caller stops it."""
+    settings = settings_for(data_dir, **kw)
+    seed_admin(data_dir)
     server = create_server(
-        settings_for(data_dir, **kw),
+        settings,
         build_runner=copying_builder if build_runner is None else build_runner,
         compare_runner=(reading_comparer if compare_runner is None
                         else compare_runner),

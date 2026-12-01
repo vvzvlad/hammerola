@@ -17,11 +17,12 @@ is never guessed (AGENTS.md). A missing one is an error naming the file to
 write.
 
 THE TOKEN IS NEVER PRINTED — not in an error, a banner or a traceback; only its
-length and where it was found. It is the whole system's one secret
-(`EDIT_TOKEN`, used for pushes, the comment queue and every write), which is
-also why the template's `.gitignore` keeps `.env` out of every commit, `login`
-reads it with `getpass` rather than an argument, and the file is created 0600.
-The hub compares it for equality, so "logging in" means storing it and nothing
+length and where it was found. It is the account's personal token, issued in the
+account menu on the hub's page (the setting keeps the name `EDIT_TOKEN`, used for
+pushes, the comment queue and every write), which is also why the template's
+`.gitignore` keeps `.env` out of every commit, `login` reads it with `getpass`
+rather than an argument, and the file is created 0600.
+The hub looks the account up by it, so "logging in" means storing it and nothing
 more. It travels in the hub's own header, `X-Hammerola-Token`; for git, `login`
 also writes it into `~/.config/hammerola/gitconfig` (`write_git_settings`),
 0600 as well.
@@ -162,9 +163,9 @@ HUB_URL_HINT = (
 )
 
 EDIT_TOKEN_HINT = (
-    "It is the one secret the hub checks — on a push, on the comment queue,\n"
-    "  and on everything else that changes something. Run `hammerola login` to\n"
-    "  store it in {file},\n"
+    "It is your personal token on the hub — the one the account menu on the\n"
+    "  hub's page shows — which the hub checks on a push, on the comment queue,\n"
+    "  and on everything else. Run `hammerola login` to store it in {file},\n"
     "  or pass it for a single run in the environment."
 )
 

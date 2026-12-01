@@ -6,7 +6,7 @@ only endpoint that reads a structured body (SPEC 7A.2), and refusing anything
 unusual keeps this parser and the validator after it from disagreeing.
 
 The body is not anonymous: `_handle_comment_post` in src/app.py checks
-EDIT_TOKEN before reading it (`tests/test_comments.py`). The strictness is not
+the role before reading it (`tests/test_comments.py`). The strictness is not
 a security boundary.
 
 So this is a whitelist, in the same spirit as the tar reader in store.py:

@@ -76,8 +76,8 @@ jobs:
         #   exist in a developer's checkout, where this same command reproduces a CI failure.
         # - `data/` and `.env` hold a workstation's real state and credentials;
         #   src/settings.py reads `.env` from beside the code, so it must not travel.
-        # EDIT_TOKEN is the one setting with no default, and `settings` is built at import
-        # time; any non-empty string works, as it is only compared for equality.
+        # HUB_ADMIN is the one setting with no default, and `settings` is built at import
+        # time; any valid login works, as the suite's hubs name their own admin.
         # `--name` is what lets the cleanup step reach the container: a step killed by its
         # timeout kills the docker CLI on the runner, not the container on the host, so
         # `--rm` never fires.
@@ -106,7 +106,7 @@ jobs:
           --exclude=__pycache__ . \
           | docker run --rm -i --name "$TEST_NAME" \
           --memory=6g --memory-swap=6g \
-          -e EDIT_TOKEN=fake-test-edit-token-not-real \
+          -e HUB_ADMIN=owner \
           -e PYTHONDONTWRITEBYTECODE=1 \
           "$TEST_IMAGE" \
           sh -c 'set -e; mkdir -p /src; tar -xf - -C /src; cd /src; pytest -n 4 --dist loadfile tests/buildproc --tb=short -q; pytest -n 4 --dist loadfile --ignore=tests/buildproc --tb=short -q'

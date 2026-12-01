@@ -8,7 +8,7 @@ Routing (SPEC 3, 7.4):
 
     GET  /health                              liveness for the compose healthcheck
     GET  /                                    the front page shell, from templates/
-    GET  /index.json                          what is on this hub      EDIT_TOKEN
+    GET  /index.json                          what is on this hub      account
     GET  /_v/<file>                           shared viewer bundle, one per site
     GET  /start                               how to start: three paths, two
                                               versions, and whether this hub
@@ -27,14 +27,14 @@ Routing (SPEC 3, 7.4):
                                               slash 302s to this one
     GET  /project/<pid>/builds.json           the default variant's build
                                               picker, and the key to each
-                                              build's files            EDIT_TOKEN
+                                              build's files            read
     GET  /project/<pid>/variants.json         the project's variants — its
                                               branches — the default first,
                                               each with its label
     GET  /project/<pid>/latest/<file>         newest build of a commit, no-cache
     GET  /project/<pid>/dev/<file>            the local slot, no-cache
     GET  /project/<pid>/v/<variant>/builds.json
-                                              another variant's picker  EDIT_TOKEN
+                                              another variant's picker  read
     GET  /project/<pid>/v/<variant>/latest/<file>
                                               that variant's `latest`, no-cache
     GET  /project/<pid>/v/<variant>/dev/<file>
@@ -45,7 +45,7 @@ Routing (SPEC 3, 7.4):
                                               of these three, every file but
                                               `.json` and a document's own
                                               types (the STEP, STL, 3MF)
-                                              EDIT_TOKEN or ?files=<key>;
+                                              read or ?files=<key>;
                                               `<file>` may be a path, since a
                                               document keeps its place in the
                                               tree (`docs/cut-list.md`)
@@ -56,65 +56,65 @@ Routing (SPEC 3, 7.4):
     GET  /project/<pid>/<a>/compare/<b>/      the comparison page, always no-cache
     GET  /project/<pid>/<a>/compare/<b>/<name>?v=<view>
                                               scene.json and report.json of one
-                                              computed comparison      EDIT_TOKEN
+                                              computed comparison      read
     POST /api/v1/compare/<pid>/<old>/<new>    measure two revisions
                                               against each other, 202 +
                                               a job whose LOG is the
-                                              report                   EDIT_TOKEN
+                                              report                   read
     POST /api/v1/compare/<pid>/<old>/<new>/<view>
                                               the same, and the job also
                                               builds the scene of that view
-                                              for the page above       EDIT_TOKEN
+                                              for the page above       read
     POST /api/v1/snapshot/<pid>/<build>       picture one build from an
                                               angle, `<build>` a revision,
                                               `latest` or `dev`; 202 + a
-                                              job, its picture below   EDIT_TOKEN
+                                              job, its picture below   read
     POST /api/v1/snapshot/<pid>/v/<variant>/<pointer>
                                               the same, of another
                                               variant's `latest` or `dev`
-                                                                       EDIT_TOKEN
+                                                                       read
     POST /api/v1/measure/<pid>/<build>        how near two of its parts
                                               come, 202 + a job whose LOG
-                                              is the answer            EDIT_TOKEN
+                                              is the answer            read
     POST /api/v1/measure/<pid>/v/<variant>/<pointer>
                                               the same, of another
-                                              variant's pointer        EDIT_TOKEN
-    GET  /api/v1/jobs/<id>                    how that build is going  EDIT_TOKEN
-    GET  /api/v1/jobs/<id>/log                what the build printed   EDIT_TOKEN
-    GET  /api/v1/jobs/<id>/snapshot.png       what a snapshot job drew EDIT_TOKEN
+                                              variant's pointer        read
+    GET  /api/v1/jobs/<id>                    how that build is going  read
+    GET  /api/v1/jobs/<id>/log                what the build printed   read
+    GET  /api/v1/jobs/<id>/snapshot.png       what a snapshot job drew read
     GET  /api/v1/logs/<pid>/<revision>        what the build of that
-                                              revision printed         EDIT_TOKEN
+                                              revision printed         read
     GET  /api/v1/source/<pid>/<build>         the files of the project
                                               directory that build was
                                               made from, `<build>` as a
                                               snapshot's; ?path=<file>
-                                              hands one over           EDIT_TOKEN
+                                              hands one over           read
     GET  /api/v1/source/<pid>/v/<variant>/<pointer>
                                               the same, of another
-                                              variant's pointer        EDIT_TOKEN
+                                              variant's pointer        read
     POST /api/v1/source/<pid>/blob            the body, one file's bytes,
                                               into the project's
-                                              repository: its sha      EDIT_TOKEN
+                                              repository: its sha      write
     POST /api/v1/source/<pid>/commit          the changes made to the
                                               files, as one commit on a
                                               variant's branch, built in
                                               the background: 202 + a
-                                              job                      EDIT_TOKEN
+                                              job                      write
 
-    POST   /api/v1/projects/<pid>/title       rename the project       EDIT_TOKEN
+    POST   /api/v1/projects/<pid>/title       rename the project       write
     POST   /api/v1/projects/<pid>/names       rename the project, a
                                               variant, a view or a
                                               document by a commit to
                                               project.json, published
-                                              as a revision            EDIT_TOKEN
-    DELETE /api/v1/projects/<pid>             remove it entirely       EDIT_TOKEN
+                                              as a revision            write
+    DELETE /api/v1/projects/<pid>             remove it entirely       write
 
     GET  /git/<pid>.git/info/refs?service=<service>
                                               the refs, for one of the
-                                              two services below       EDIT_TOKEN
-    POST /git/<pid>.git/git-upload-pack       clone and fetch          EDIT_TOKEN
+                                              two services below       read, write
+    POST /git/<pid>.git/git-upload-pack       clone and fetch          read
     POST /git/<pid>.git/git-receive-pack      push: a version or a
-                                              draft                    EDIT_TOKEN
+                                              draft                    write
     POST /internal/pre-receive                the hook of that push asking
                                               whether it may go in     the hook's
                                                                        secret
@@ -122,22 +122,54 @@ Routing (SPEC 3, 7.4):
                                               refs git has written     the hook's
                                                                        secret
 
-    POST /api/v1/comments/<pid>/<commit>      leave a comment          EDIT_TOKEN
+    POST /api/v1/comments/<pid>/<commit>      leave a comment          write
     POST /api/v1/comments/<pid>/v/<variant>/dev
                                               one on another variant's
-                                              draft                    EDIT_TOKEN
-    GET  /api/v1/comments                     the queue                EDIT_TOKEN
-    GET  /api/v1/comments/<id>                one comment              EDIT_TOKEN
-    GET  /api/v1/comments/<id>/photo          its photo                EDIT_TOKEN
-    GET  /api/v1/comments/<id>/shot           its rendered frame       EDIT_TOKEN
-    POST /api/v1/comments/<id>/resolve        mark it handled          EDIT_TOKEN
+                                              draft                    write
+    GET  /api/v1/comments                     the queue                account
+    GET  /api/v1/comments/<id>                one comment              read
+    GET  /api/v1/comments/<id>/photo          its photo                read
+    GET  /api/v1/comments/<id>/shot           its rendered frame       read
+    POST /api/v1/comments/<id>/resolve        mark it handled          write
 
-    GET    /api/v1/proposals/<pid>            the project's proposal   EDIT_TOKEN
+    GET    /api/v1/proposals/<pid>            the project's proposal   read
     POST   /api/v1/proposals/<pid>            store it, replacing
-                                              whatever was there       EDIT_TOKEN
-    DELETE /api/v1/proposals/<pid>            put it away              EDIT_TOKEN
+                                              whatever was there       write
+    DELETE /api/v1/proposals/<pid>            put it away              write
 
-ONE SECRET, EDIT_TOKEN, guards every write and every private read.
+    POST /api/v1/login                        sign in with a login and a
+                                              password: a session; a
+                                              one-time password comes with
+                                              the new one            nothing
+    GET  /api/v1/me                           who this is, and the
+                                              personal token           account
+    POST /api/v1/me/password                  change the password      account
+    POST /api/v1/me/token                     issue a new personal token
+                                              in place of the old      account
+    GET  /api/v1/accounts                     every account and its roles
+                                                                       admin
+    POST /api/v1/accounts                     make an account: its
+                                              one-time password        admin
+    POST /api/v1/accounts/<login>/password    reset the password       admin
+    DELETE /api/v1/accounts/<login>           remove the account       admin
+    GET  /api/v1/projects/<pid>/members       who may do what here     write
+    POST /api/v1/projects/<pid>/members/<login>
+                                              give a role, or change
+                                              it                       write
+    DELETE /api/v1/projects/<pid>/members/<login>
+                                              take the role away       write
+
+ACCOUNTS guard every write and every private read (SPEC 7.5). An account is a
+login with a password and a personal token, kept in `data/accounts.db`
+(`src/accounts.py`); its role on a project is `read` (clone and look) or
+`write` (push, comment, rename, remove, hand out roles), and the hub's admin,
+the account `HUB_ADMIN` names, may do everything and alone starts projects and
+makes accounts. A request is an account when `TOKEN_HEADER` holds a personal
+token or a browser sign-in; under `/git/` plain git's `Authorization: Basic`
+does, its password being the personal token. The last column above names what
+a route needs. On every closed route the order is the same: an account (403),
+the project, the role on it (404 when there is none, as for a project that is
+not there; 403 when `read` is not enough).
 
 The line is not "pages public, API private". A BUILD can be LOOKED AT by
 anybody holding its address: its page, meta.json, the views and the pictures,
@@ -146,29 +178,31 @@ secret, and so are the documents it lists, which are what its link with
 `?d=` shows — whatever their extension, since a document may be a file the
 page hands over rather than draws. Its other FILES — the ones this build does
 not list as a document and whose extension is outside `OPEN_SUFFIXES`, so the
-STEP, STL and 3MF — leave only to the token or to a link carrying the key of
-that address (`files_key`), which the owner's Share window adds or leaves out.
-THE ENUMERATION is not public at all: `/index.json` (what is on this hub) and
-`builds.json` (every revision of a variant, and whether a draft exists) need
-the token. A link gets you that build, and its files only if it says so;
-nothing gets you the list. The list of a project's variants is the exception
-the owner chose (SPEC §4): `variants.json` is open to anybody holding a link,
-so a reader without the token switches variants as the owner does.
+STEP, STL and 3MF — leave only to an account with a role on the project or to
+a link carrying a key of that address (`files_key`): the Share window's, or a
+member's own, which the hub stops honouring the moment the role is taken away.
+THE ENUMERATION is not public at all: `/index.json` (what is on this hub, as
+far as the account has a role) and `builds.json` (every revision of a variant,
+and whether a draft exists) need an account. A link gets you that build, and
+its files only if it says so; nothing gets you the list. The list of a
+project's variants is the exception the owner chose (SPEC §4): `variants.json`
+is open to anybody holding a link, so a reader without an account switches
+variants as the owner does.
 
 `/start` is the one exception, at the width of a single boolean: it is read
 before login and says whether the hub is empty, so the sign-in page
 (`ui/src/HammerolaEntry.jsx`) can offer first-run instructions. It must never
 grow a number, a name or a date; see `src/onboarding.py`, which also names the
 reader of each manifest field (`tests/test_onboarding.py` pins the set).
-`Store.empty` is the only answer about the deployment given without a token.
+`Store.empty` is the only answer about the deployment given without an account.
 
-Writing a comment needs the token (SPEC 8A.1): the hub executes the code it is
+Writing a comment needs `write` (SPEC 8A.1): the hub executes the code it is
 sent, and an anonymous comment could become an agent's task to edit model.py.
 
 The code of a revision opens to no key: it is the commit it was built from, in
 the project's git repository, which `git http-backend` serves under `/git/`
-behind EDIT_TOKEN (`src/githttp.py`), and `/api/v1/source/` file by file
-behind the same token.
+behind a role (`src/githttp.py`), and `/api/v1/source/` file by file behind the
+same.
 
 The two project routes are the only ones that unmake something (SPEC 3.1):
 `title` renames and nothing else, since no route ever changes an id; `DELETE`
@@ -193,13 +227,16 @@ place (SPEC 7.6), and `no-cache` is precisely what makes that safe — which is 
 it must never be able to fall through to the immutable branch.
 """
 
+import base64
 import hashlib
 import hmac
 import json
 import os
 import secrets
+import sqlite3
 import stat
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -213,6 +250,11 @@ from hammerola import buildnames
 # `proposals` as a module: it exports a `validate_payload` of its own, and so
 # does `src.comments`.
 from src import githttp, onboarding, prereceive, proposals, render
+from src.accounts import (ACCOUNTS_FILE, LOGIN_SET_PASSWORD, LOGIN_TOO_SHORT,
+                          ROLE_ADMIN, ROLE_READ, ROLE_WRITE, ROLES,
+                          AccountStore, LoginTaken,
+                          announce_one_time_password, hub_secret,
+                          normalize_login)
 from src.comments import (PHOTO_KIND, SHOT_KIND, CommentError, CommentStore,
                           normalize_since, validate_payload)
 from src.buildproc import INSPECT_MEASURE, INSPECT_SNAPSHOT
@@ -235,7 +277,7 @@ CACHE_IMMUTABLE = "public, max-age=31536000, immutable"
 # `TOKEN_HEADER`, not in `Authorization`, so RFC 9111 section 3.5 does not keep
 # a shared cache off the request: a response with a lifetime and no `private`
 # may be stored by a proxy and served to somebody who never presented the
-# token. `private` is what keeps an answer behind EDIT_TOKEN out of one.
+# token. `private` is what keeps an answer behind an account out of one.
 CACHE_IMMUTABLE_PRIVATE = "private, max-age=31536000, immutable"
 CACHE_NONE = "no-cache"
 
@@ -317,17 +359,43 @@ MAX_HOOK_BODY_BYTES = 1024 * 1024
 # and handed to git's environment only (`githttp.hook_environment`).
 HOOK_SECRET_HEADER = "X-Hammerola-Hook-Secret"
 
-# The header carrying EDIT_TOKEN. Its own, so `Authorization` stays free for a
-# password proxy in front of the hub (Traefik basicAuth forwards its
-# `Authorization: Basic` to the backend); the hub never reads `Authorization`.
+# The header carrying a personal token or a browser sign-in. Its own, so
+# `Authorization` stays free for a password proxy in front of the hub (Traefik
+# basicAuth forwards its `Authorization: Basic` to the backend); the hub reads
+# `Authorization` only under `/git/` and only when this header is absent, where
+# plain git sends the token as the password.
 TOKEN_HEADER = "X-Hammerola-Token"
 
 # What a missing or wrong token is answered with. 403 and never 401, and with no
 # `WWW-Authenticate`: a browser that gets a 401 without the proxy's Basic
 # challenge drops the credentials it holds for that proxy and asks for them
 # again, so a stale token in the interface would cost the reader the proxy's
-# login. A 401 therefore only ever comes from a proxy in front of the hub.
+# login. The one 401 is under `/git/` (`GIT_CHALLENGE`), which a browser's
+# fetch never reaches and where git asks for a password only after one.
 TOKEN_REFUSED_STATUS = 403
+GIT_CHALLENGE = 'Basic realm="hammerola"'
+
+# What a route needs of the account that asks (`HubHandler._require`): any
+# account, a role on the project (`write` includes `read`) or the admin.
+NEED_ACCOUNT = "account"
+NEED_READ = ROLE_READ
+NEED_WRITE = ROLE_WRITE
+NEED_ADMIN = ROLE_ADMIN
+ROLE_RANK = {ROLE_READ: 1, ROLE_WRITE: 2, ROLE_ADMIN: 3}
+
+READ_ONLY_ERROR = "read-only access to this project"
+SHORT_PASSWORD_ERROR = "the new password is shorter than 8 characters"
+INVALID_LOGIN_ERROR = ("a login is lower-case letters, digits and . _ @ + ' -, "
+                       "starts with a letter or a digit, at most 128 long")
+NO_SUCH_ACCOUNT_ERROR = "no such account"
+ADMIN_ONLY_ERROR = "this takes the hub's admin"
+# The text of the refusals under `/git/`: git prints a `text/plain` body as
+# `remote: ...` before its own `fatal`, and shows a JSON one not at all.
+GIT_NO_TOKEN_TEXT = ("the hub did not accept this token: issue a personal "
+                     "token in the account menu on the hub's page and run "
+                     "hammerola login")
+GIT_NO_ROLE_TEXT = ("no such project, or no access to it; new projects are "
+                    "started by the hub's admin")
 
 # A view id passes `cadbuild.hubspec.MEMBER_RE` at build time, but the
 # comparison cache spells it as a directory, which is stricter. A sentence
@@ -429,18 +497,18 @@ BUILD_CONTENT_TYPES = {
 # opens nothing in another.
 #
 # Everything else — the STEP, STL and 3MF a part exports, the overview meshes,
-# and any format a later export adds — leaves only to EDIT_TOKEN or to a link
-# carrying the key of its address (`files_key`). A list of what is OPEN rather
+# and any format a later export adds — leaves only to an account with a role on
+# the project or to a link carrying the key of its address (`files_key`). A list of what is OPEN rather
 # than of what is closed, so a new format starts closed, and a part's exports
 # stay closed however many files of their extension a project lists beside them.
 OPEN_SUFFIXES = {".json", *render.DOCUMENT_TYPES, *render.KICAD_SUFFIXES}
 
-# The body of the refusal of a closed file asked for without the token or the
+# The body of the refusal of a closed file asked for without a role or the
 # key; the status is `TOKEN_REFUSED_STATUS`, for its reasons.
 FILES_REFUSED_ERROR = "this link does not include the files of this build"
 
 
-def files_key(token: str, pid: str, build: str) -> str:
+def files_key(secret: str, pid: str, build: str) -> str:
     """The key that opens the files of one build address, `<pid>/<build>`.
 
     The ONLY place a key is derived. `build` is the address past
@@ -448,14 +516,25 @@ def files_key(token: str, pid: str, build: str) -> str:
     `v/<variant>/latest` and `v/<variant>/dev` — so a key opens exactly the
     address it was made for: the key of `latest` opens whatever `latest` is
     now and later, a revision's key that revision only, and one variant's
-    `latest` key no other variant's. Derived from EDIT_TOKEN and stored
-    nowhere, so there is no second secret and no table of links, and changing
-    the token revokes every key at once. No id can hold a `/`
+    `latest` key no other variant's. Derived from the hub's secret
+    (`data/hub-secret`) and stored nowhere, so there is no table of links, and
+    deleting the secret revokes every key at once. No id can hold a `/`
     (`store.SAFE_ID`), so the joined message is unambiguous. 32 hex
     characters, 128 bits.
+
+    Two kinds come out of it. The key of a Share link is the address's own:
+    whoever holds the link holds it, and only a `write` account is handed it
+    (`share_keys`). A member's key is that of `<build>@<login>` (no id holds
+    an `@` either): it is checked against the accounts that have a role NOW,
+    so taking the role away closes every link made from it, `latest` included.
     """
-    return hmac.new(token.encode("utf-8"), f"{pid}/{build}".encode("utf-8"),
+    return hmac.new(secret.encode("utf-8"), f"{pid}/{build}".encode("utf-8"),
                     hashlib.sha256).hexdigest()[:32]
+
+
+def member_address(address: str, login: str) -> str:
+    """The `build` a member's key is derived for (`files_key`)."""
+    return f"{address}@{login}"
 
 
 # Types a comment attachment may be served as: the three extensions
@@ -518,6 +597,18 @@ def _safe_build_path(path: str) -> bool:
     Module-level so tests can call it without a server.
     """
     return buildnames.unservable_path_reason(path) is None
+
+
+def _basic_password(header: str) -> str | None:
+    """The password of an `Authorization: Basic` header, or None."""
+    scheme, _, encoded = header.strip().partition(" ")
+    if scheme.lower() != "basic":
+        return None
+    try:
+        decoded = base64.b64decode(encoded.strip(), validate=True)
+        return decoded.decode("utf-8").partition(":")[2] or None
+    except ValueError:
+        return None
 
 
 def _route_rest(pattern, segments: list[str]) -> list[str] | None:
@@ -611,7 +702,19 @@ def _route_project(handler, rest, query, trailing_slash, with_body):
         return handler._handle_rename(rest[0])
     if len(rest) == 2 and rest[1] == "names":
         return handler._handle_names(rest[0])
+    if len(rest) == 3 and rest[1] == "members":
+        return handler._handle_member(rest[0], rest[2])
     return handler._error(404, "not found", {"Connection": "close"})
+
+
+def _route_members_get(handler, rest, query, trailing_slash, with_body):
+    return (handler._serve_members(rest[0], with_body) if rest[1] == "members"
+            else handler._error(404, "not found", with_body=with_body))
+
+
+def _route_members_delete(handler, rest, query, trailing_slash, with_body):
+    return (handler._remove_member(rest[0], rest[2]) if rest[1] == "members"
+            else handler._error(404, "not found"))
 
 
 def _route_source(handler, rest, query, trailing_slash, with_body):
@@ -656,6 +759,13 @@ GET_ROUTES = (
     ((("project",), None),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._serve_project(rest, trailing_slash, with_body, query)),
+    ((("api", "v1", "me"), 3),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._serve_me(with_body)),
+    ((("api", "v1", "accounts"), 3),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._serve_accounts(with_body)),
+    ((("api", "v1", "projects"), 5), _route_members_get),
     ((("api", "v1", "comments"), None),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._serve_comments(rest, query, with_body)),
@@ -680,6 +790,15 @@ GET_ROUTES = (
 
 # One entry per route, tried in order.
 POST_ROUTES = (
+    ((("api", "v1", "login"), 3),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._handle_login()),
+    ((("api", "v1", "me"), 4),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._handle_me(rest)),
+    ((("api", "v1", "accounts"), None),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._handle_accounts(rest)),
     # Two routes share this shape: `<pid>/<commit>` to leave a
     # comment and `<id>/resolve` to close one. A build named
     # `resolve` can be published and served but not commented on.
@@ -709,6 +828,10 @@ POST_ROUTES = (
 )
 
 DELETE_ROUTES = (
+    ((("api", "v1", "accounts"), 4),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._remove_account(rest[0])),
+    ((("api", "v1", "projects"), 6), _route_members_delete),
     ((("api", "v1", "projects"), 4),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._remove_project(rest[0])),
@@ -730,6 +853,10 @@ class HubHandler(BaseHTTPRequestHandler):
     # Passed to the socket; without it a read blocks forever, and the
     # connection is accepted before the token (in a header) can be checked.
     timeout = SOCKET_TIMEOUT
+
+    # Set by `_require`; read only after it has run on the same request.
+    _login: str | None = None
+    _session: str | None = None
 
     # -- plumbing --------------------------------------------------
     def log_message(self, fmt, *args):
@@ -803,8 +930,18 @@ class HubHandler(BaseHTTPRequestHandler):
             # The client went away mid-download: ordinary, not an error.
             self.close_connection = True
             return None
+        except sqlite3.Error:
+            return self._database_failed(with_body)
 
         return self._error(404, "not found", with_body=with_body)
+
+    def _database_failed(self, with_body: bool = True):
+        """The accounts' file could not be read or written: a 500, logged. The
+        change was one transaction, so nothing of it is left half done."""
+        logger.exception("accounts.db could not be used")
+        self.close_connection = True
+        return self._error(500, "internal error", {"Connection": "close"},
+                           with_body=with_body)
 
     def _serve_page(self, page, with_body: bool):
         """One of the three HTML documents, in this reader's own theme.
@@ -823,11 +960,13 @@ class HubHandler(BaseHTTPRequestHandler):
         return None
 
     def _serve_index_json(self, with_body: bool):
-        """The project cards — EDIT_TOKEN. Absent until the first push.
+        """The project cards — any account. Absent until the first push.
 
-        The enumeration of the hub, hence behind the token (see the module
-        docstring). The token is checked before the file is touched, so the
-        refusal reveals nothing about the volume, not even by timing.
+        The enumeration of the hub, hence behind an account (see the module
+        docstring): each reader is shown the projects it has a role on, the
+        admin all of them, and each card says which (`role`). The account is
+        checked before the file is touched, so the refusal reveals nothing
+        about the volume, not even by timing.
 
         `status` (what the project's draft is doing now) is live, so
         `render.index_card` writes it as null and it is filled here from the
@@ -838,15 +977,22 @@ class HubHandler(BaseHTTPRequestHandler):
         A file that is not a valid index is answered `[]` with a log line, as
         an absent one is.
         """
-        if not self._require_token(with_body):
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
             return None
         path = self.server.store.site_index_path()
         if not path.is_file():
             return self._json(200, [], CACHE_NONE, with_body=with_body)
         try:
             cards = json.loads(path.read_bytes())
+            if login == self.server.settings.hub_admin:
+                roles = {card["pid"]: ROLE_ADMIN for card in cards}
+            else:
+                roles = self.server.accounts.roles_of(login)
+            cards = [card for card in cards if card["pid"] in roles]
             for card in cards:
                 card["status"] = self._draft_status(card["pid"])
+                card["role"] = roles[card["pid"]]
         except (ValueError, OSError, TypeError, KeyError) as error:
             logger.warning(
                 f"the site index could not be read ({error}); answering "
@@ -1097,19 +1243,22 @@ class HubHandler(BaseHTTPRequestHandler):
         return self._serve_page(
             lambda theme: render.pointer_page_html(theme, preview), with_body)
 
-    def _serve_builds_json(self, pid: str, with_body: bool,
+    def _serve_builds_json(self, pid: str, login: str, with_body: bool,
                            variant: str = MAIN_BRANCH):
-        """A variant's build picker, with the key to each build's files —
-        EDIT_TOKEN.
+        """A variant's build picker, with the keys to each build's files — an
+        account with a role on the project.
 
-        `files_keys` maps every address the picker offers to its key
-        (`files_key`): `latest`, each revision of `builds`, and `dev` while the
-        slot is occupied — another variant's `latest` and `dev` by the key of
-        its own address, under the same two names. The owner's page puts them
-        into its download links and its Share window's links, because a
-        browser download cannot carry the token. Added here and never written:
-        a key is derived from the secret and does not belong on the volume (the
-        file is `render.builds_json`'s).
+        `files_keys` maps every address the picker offers to the asker's own
+        key (`files_key` of `<address>@<login>`): `latest`, each revision of
+        `builds`, and `dev` while the slot is occupied — another variant's
+        `latest` and `dev` by the key of its own address, under the same two
+        names. The page puts them into its download links, because a browser
+        download cannot carry the token. `share_keys` are the same addresses'
+        keys that belong to no login, for the Share window's links, and only
+        a `write` account and the admin are given them. `role` is `read`,
+        `write` or `admin`. Added here and never written: a key is derived
+        from the secret and does not belong on the volume (the file is
+        `render.builds_json`'s).
 
         A file that does not parse is served as it is, without keys, with a log
         line: the picker still works and only the downloads are lost.
@@ -1120,17 +1269,25 @@ class HubHandler(BaseHTTPRequestHandler):
             raw = path.read_bytes()
         except (OSError, ValueError):
             return self._error(404, "not found", with_body=with_body)
-        token = self.server.edit_token
+        role = self._role(login, pid)
         prefix = ("" if variant == MAIN_BRANCH
                   else f"{VARIANT_SEGMENT}/{variant}/")
         try:
             picker = json.loads(raw)
-            keys = {"latest": files_key(token, pid, f"{prefix}latest")}
+            addresses = {"latest": f"{prefix}latest"}
             for entry in picker["builds"]:
-                keys[entry["commit"]] = files_key(token, pid, entry["commit"])
+                addresses[entry["commit"]] = entry["commit"]
             if picker.get("has_dev"):
-                keys["dev"] = files_key(token, pid, f"{prefix}dev")
-            picker["files_keys"] = keys
+                addresses["dev"] = f"{prefix}dev"
+            secret = self.server.files_secret
+            picker["role"] = role
+            picker["files_keys"] = {
+                name: files_key(secret, pid, member_address(address, login))
+                for name, address in addresses.items()}
+            if ROLE_RANK[role] >= ROLE_RANK[ROLE_WRITE]:
+                picker["share_keys"] = {
+                    name: files_key(secret, pid, address)
+                    for name, address in addresses.items()}
         except (ValueError, TypeError, KeyError) as error:
             logger.warning(
                 f"the build picker of {pid} could not be read ({error}); "
@@ -1139,16 +1296,31 @@ class HubHandler(BaseHTTPRequestHandler):
                               CACHE_NONE, with_body=with_body)
         return self._json(200, picker, CACHE_NONE, with_body=with_body)
 
-    def _presents_files_key(self, pid: str, build: str, query: str) -> bool:
-        """Does `?files=` carry the key of `<pid>/<build>`, `build` being the
-        address past the project (`files_key`)?
+    def _may_open_files(self, pid: str, address: str, query: str) -> bool:
+        """May this request have the closed files of `<pid>/<address>`,
+        `address` being the one past the project (`files_key`)?
 
-        Constant time over bytes, for the reason `_authorized` gives.
+        An account with a role on the project; or `?files=` carrying the key
+        of the address (a Share link), or the key of the admin or of an
+        account that has a role now (a member's link). All keys are compared,
+        in constant time, whichever matches.
         """
+        login = self._account()
+        if login is not None and self._role(login, pid) is not None:
+            return True
         presented = (parse_qs(query).get("files") or [""])[0]
-        return hmac.compare_digest(
-            presented.encode("utf-8"),
-            files_key(self.server.edit_token, pid, build).encode("utf-8"))
+        if not presented:
+            return False
+        secret = self.server.files_secret
+        admin = self.server.settings.hub_admin
+        holders = [admin, *(member["login"] for member
+                            in self.server.accounts.members(pid))]
+        keys = [files_key(secret, pid, address)]
+        keys += [files_key(secret, pid, member_address(address, holder))
+                 for holder in holders]
+        matched = [hmac.compare_digest(presented.encode("utf-8"),
+                                       key.encode("utf-8")) for key in keys]
+        return any(matched)
 
     def _redirect(self, location: str, with_body: bool):
         self._json(302, {"location": location}, CACHE_NONE,
@@ -1210,9 +1382,10 @@ class HubHandler(BaseHTTPRequestHandler):
 
         second = rest[1]
         if second == PROJECT_BUILDS_FILE and len(rest) == 2:
-            if not self._require_token(with_body):
+            login = self._require(pid, NEED_READ, with_body)
+            if login is None:
                 return None
-            return self._serve_builds_json(pid, with_body)
+            return self._serve_builds_json(pid, login, with_body)
         if second == VARIANTS_FILE and len(rest) == 2:
             # Public: the owner chose that a reader without the token sees
             # and switches every variant (SPEC §4).
@@ -1262,15 +1435,17 @@ class HubHandler(BaseHTTPRequestHandler):
         branch the hub does not have yet answers for its `dev`.
         """
         store = self.server.store
+        login = None
         if len(rest) == 2 and rest[1] == PROJECT_BUILDS_FILE:
-            if not self._require_token(with_body):
+            login = self._require(pid, NEED_READ, with_body)
+            if login is None:
                 return None
         if (len(rest) < 2 or not store.valid_variant(rest[0])
                 or rest[0] == MAIN_BRANCH):
             return self._error(404, "not found", with_body=with_body)
         variant = rest[0]
-        if len(rest) == 2 and rest[1] == PROJECT_BUILDS_FILE:
-            return self._serve_builds_json(pid, with_body, variant)
+        if login is not None:
+            return self._serve_builds_json(pid, login, with_body, variant)
         if rest[1] not in POINTER_NAMES:
             return self._error(404, "not found", with_body=with_body)
         return self._serve_build(
@@ -1306,9 +1481,9 @@ class HubHandler(BaseHTTPRequestHandler):
         if name == "index.html":
             return self._serve_build_page(build_dir, with_body,
                                           f"/project/{pid}/{address}/")
-        # A file whose extension does not open it leaves to the token, to the
-        # key of THIS address, or because this build lists it as a document.
-        # The first two are checked before the volume is touched, and their
+        # A file whose extension does not open it leaves to an account with a
+        # role, to a key of THIS address, or because this build lists it as a
+        # document. The first two are checked before the volume is touched, and their
         # year is `private` on a revision: the answer depends on what was
         # presented, and a shared cache must not hand it to somebody who
         # presented nothing. The pointers stay `no-cache`.
@@ -1319,13 +1494,12 @@ class HubHandler(BaseHTTPRequestHandler):
         # open to every reader of this address, exactly like a document whose
         # extension opens it, so there is nothing for a shared cache to leak.
         if Path(name).suffix.lower() not in OPEN_SUFFIXES:
-            if (self._authorized()
-                    or self._presents_files_key(pid, address, query)):
+            if self._may_open_files(pid, address, query):
                 if cache == CACHE_IMMUTABLE:
                     cache = CACHE_IMMUTABLE_PRIVATE
             elif not self._listed_document(build_dir, name):
                 logger.warning(
-                    f"refused: no token and no files key from "
+                    f"refused: no role and no files key from "
                     f"{self.address_string()} for {self.path.split('?', 1)[0]}")
                 return self._error(TOKEN_REFUSED_STATUS, FILES_REFUSED_ERROR,
                                    with_body=with_body)
@@ -1343,18 +1517,19 @@ class HubHandler(BaseHTTPRequestHandler):
         """`/project/<pid>/<a>/compare/<b>/` and the two files under it.
 
         The page is public (the build page's shell, identical everywhere,
-        no-cache per SPEC 7.4); the files are a computed answer behind the
-        token, like asking for the computation (`_handle_compare`).
+        no-cache per SPEC 7.4); the files are a computed answer behind a role
+        on the project, like asking for the computation (`_handle_compare`).
 
         The files get the year: both ends are always commits. Pointers are
         refused, as on the POST, because the cache is filed under the names
         asked with; the client resolves `latest` from `builds.json` first, and
         `dev` has no commit id.
         """
-        # The token first for the files, and BEFORE the ids are looked at,
-        # for the reason `_serve_jobs` gives: an unauthenticated caller must
-        # not be able to tell "no such revision" from "wrong token".
-        if name is not None and not self._require_token(with_body):
+        # The role first for the files, and BEFORE the ids are looked at,
+        # for the reason `_serve_jobs` gives: a caller without one must not be
+        # able to tell "no such revision" from "wrong token".
+        if name is not None and self._require(pid, NEED_READ,
+                                              with_body) is None:
             return None
         for revision in (old, new):
             # The POST's check: `latest` and `dev` fail it.
@@ -1376,7 +1551,7 @@ class HubHandler(BaseHTTPRequestHandler):
             # next, which explains the name.
             return self._error(404, "not found", with_body=with_body)
         # Uncomputed means a missing file and a 404. The year is safe: both
-        # ends are commits. Private, because it is behind the token.
+        # ends are commits. Private, because it is behind a role.
         return self._send_file(entry / name, CACHE_IMMUTABLE_PRIVATE,
                                with_body)
 
@@ -1407,29 +1582,32 @@ class HubHandler(BaseHTTPRequestHandler):
     def _serve_comments(self, rest: list[str], query: str, with_body: bool):
         """Everything under GET /api/v1/comments (SPEC 7A.2).
 
-        The token is checked BEFORE the shape of the request is, so a caller
-        without it cannot use the difference between 403 and 404 to find out
-        which comment ids exist.
+        The account is checked BEFORE the shape of the request is, so a caller
+        without one cannot use the difference between 403 and 404 to find out
+        which comment ids exist; a comment is then shown to an account with a
+        role on its project, and to no other, as one that is not there.
         """
-        if not self._require_token(with_body):
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
             return None
 
         if not rest:
-            return self._serve_comment_list(query, with_body)
+            return self._serve_comment_list(query, with_body, login)
 
         cid = rest[0]
+        if len(rest) > 2 or (len(rest) == 2
+                             and rest[1] not in (PHOTO_KIND, SHOT_KIND)):
+            return self._error(404, "not found", with_body=with_body)
+        record = self.server.comment_store.get(cid)
+        if record is None:
+            return self._error(404, "not found", with_body=with_body)
+        if not self._require_role(login, record["pid"], NEED_READ, with_body):
+            return None
         if len(rest) == 1:
-            record = self.server.comment_store.get(cid)
-            if record is None:
-                return self._error(404, "not found", with_body=with_body)
             return self._json(200, record, CACHE_NONE, with_body=with_body)
+        return self._serve_attachment(cid, rest[1], with_body)
 
-        if len(rest) == 2 and rest[1] in (PHOTO_KIND, SHOT_KIND):
-            return self._serve_attachment(cid, rest[1], with_body)
-
-        return self._error(404, "not found", with_body=with_body)
-
-    def _serve_comment_list(self, query: str, with_body: bool):
+    def _serve_comment_list(self, query: str, with_body: bool, login: str):
         params = parse_qs(query, keep_blank_values=False)
         project = (params.get("project") or [None])[0]
         status = (params.get("status") or [None])[0]
@@ -1446,6 +1624,10 @@ class HubHandler(BaseHTTPRequestHandler):
                     with_body=with_body)
         records = self.server.comment_store.list(project=project,
                                                  status=status, since=since)
+        if login != self.server.settings.hub_admin:
+            roles = self.server.accounts.roles_of(login)
+            records = [record for record in records
+                       if record["pid"] in roles]
         return self._json(200, {"comments": records}, CACHE_NONE,
                           with_body=with_body)
 
@@ -1479,52 +1661,112 @@ class HubHandler(BaseHTTPRequestHandler):
     def _serve_proposal(self, rest: list[str], with_body: bool):
         """GET /api/v1/proposals/<pid> — this project's one proposal.
 
-        The token is checked before the shape of the request, as in
-        `_serve_comments`. A missing proposal and an invalid id get the same
-        404; the id is checked before it touches the store's root.
+        The account is checked before the shape of the request, as in
+        `_serve_comments`, and then the role on the project. A missing
+        proposal and an invalid id get the same 404; the id is checked before
+        it touches the store's root.
         """
-        if not self._require_token(with_body):
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
             return None
         if len(rest) != 1 or not self.server.store.valid_pid(rest[0]):
             return self._error(404, "not found", with_body=with_body)
+        if not self._require_role(login, rest[0], NEED_READ, with_body):
+            return None
         record = self.server.proposal_store.get(rest[0])
         if record is None:
             return self._error(404, "not found", with_body=with_body)
         return self._json(200, record, CACHE_NONE, with_body=with_body)
 
-    # -- publish ---------------------------------------------------
-    def _authorized(self) -> bool:
-        """Constant-time check of the token in `TOKEN_HEADER` (SPEC 7, 7A.2).
+    # -- who is asking, and what they may do -------------------------
+    def _identify(self, basic: bool = False):
+        """`(login, session hash or None)` of the request, `(None, None)` when
+        it carries no account.
 
-        One secret, so no parameter. `hmac.compare_digest` rather than `==`,
-        which short-circuits and leaks the token byte by byte through timing.
-        Encoded to bytes first: compare_digest raises on non-ASCII str.
-        `Authorization` is not read: it belongs to a proxy in front of the hub.
+        `TOKEN_HEADER` first: a personal token as it is, or a browser sign-in.
+        Only when it is absent, and only for `basic` (the requests under
+        `/git/`), `Authorization: Basic`, whose password is a personal token
+        and whose login is not looked at. The order matters: the client
+        `hammerola` sends its header and, behind a password proxy, the proxy's
+        `Authorization` as well, which is then not read at all.
         """
         presented = self.headers.get(TOKEN_HEADER, "").strip()
-        if not presented:
-            return False
-        return hmac.compare_digest(
-            presented.encode("utf-8"),
-            self.server.edit_token.encode("utf-8"))
+        if presented:
+            return self.server.accounts.identify(presented)
+        if basic:
+            password = _basic_password(self.headers.get("Authorization", ""))
+            if password:
+                return self.server.accounts.login_of_token(password), None
+        return None, None
 
-    def _require_token(self, with_body: bool = True,
-                       close: bool = False) -> bool:
-        """Answer 403 and return False unless the caller presented the token.
+    def _account(self) -> str | None:
+        return self._identify()[0]
 
+    def _role(self, login: str, pid: str) -> str | None:
+        """`login`'s role on `pid`: `admin` for the hub's admin, else
+        `read`, `write` or None."""
+        if login == self.server.settings.hub_admin:
+            return ROLE_ADMIN
+        return self.server.accounts.role_of(login, pid)
+
+    def _refuse(self, reason: str, login: str | None = None):
+        who = "" if login is None else f" by {login}"
+        logger.warning(f"refused: {reason}{who} from {self.address_string()} "
+                       f"for {self.path.split('?', 1)[0]}")
+
+    def _require(self, pid: str | None, need: str, with_body: bool = True,
+                 close: bool = False) -> str | None:
+        """The login of the request when it may do `need` on `pid`; else the
+        refusal is written and this returns None.
+
+        The order is the same on every closed route: an account (403 without
+        one), then the project, then the role on it (404 without any, so a
+        project nobody may see looks like one that is not there; 403 when
+        `read` is not enough). `pid` is None for `account` and `admin`.
         `close` for the verbs that carry a body: refusing before reading it
         leaves the remains on the socket, and on a keep-alive connection
         those would be parsed as the next request.
+
+        The account is left on the request as `_login`, and its browser
+        sign-in (a hash, None for a personal token) as `_session`, so a route
+        that needs them again does not look them up a second time.
         """
-        if self._authorized():
+        login, self._session = self._identify()
+        if login is None:
+            self._refuse("bad or missing token")
+            self._error(TOKEN_REFUSED_STATUS,
+                        f"invalid or missing {TOKEN_HEADER}",
+                        {"Connection": "close"} if close else None,
+                        with_body=with_body)
+            return None
+        self._login = login
+        if self._require_role(login, pid, need, with_body, close):
+            return login
+        return None
+
+    def _require_role(self, login: str, pid: str | None, need: str,
+                      with_body: bool = True, close: bool = False) -> bool:
+        """The second half of `_require`, for a route that learns its project
+        from a record after the account is known."""
+        extra = {"Connection": "close"} if close else None
+        if need == NEED_ACCOUNT:
             return True
-        logger.warning(
-            f"refused: bad or missing token from {self.address_string()} "
-            f"for {self.path.split('?', 1)[0]}")
-        extra = {"Connection": "close"} if close else {}
-        self._error(TOKEN_REFUSED_STATUS, f"invalid or missing {TOKEN_HEADER}",
-                    extra, with_body=with_body)
-        return False
+        if need == NEED_ADMIN:
+            if login == self.server.settings.hub_admin:
+                return True
+            self._refuse("not the admin", login)
+            self._error(403, ADMIN_ONLY_ERROR, extra, with_body=with_body)
+            return False
+        role = self._role(login, pid)
+        if role is None:
+            self._refuse(f"no role on {pid}", login)
+            self._error(404, "not found", extra, with_body=with_body)
+            return False
+        if ROLE_RANK[role] < ROLE_RANK[need]:
+            self._refuse(f"{role} is not enough on {pid}", login)
+            self._error(403, READ_ONLY_ERROR, extra, with_body=with_body)
+            return False
+        return True
 
     def do_POST(self):
         try:
@@ -1534,6 +1776,8 @@ class HubHandler(BaseHTTPRequestHandler):
             logger.info("request aborted: the client closed the connection")
             self.close_connection = True
             return None
+        except sqlite3.Error:
+            return self._database_failed()
 
     def _handle_post(self):
         path, _, query = self.path.partition("?")
@@ -1552,7 +1796,7 @@ class HubHandler(BaseHTTPRequestHandler):
 
         Behind the secret this process made at start, which only git's
         environment carries, so a stray request on the loopback cannot publish;
-        EDIT_TOKEN never reaches git. The answer is text, written as the push
+        no account's token reaches git. The answer is text, written as the push
         goes; `say` writes one line of it.
         """
         presented = self.headers.get(HOOK_SECRET_HEADER, "")
@@ -1649,7 +1893,8 @@ class HubHandler(BaseHTTPRequestHandler):
         costs ~450 MB resident, which the hub must not pay. The job's log is
         the report.
 
-        The token is checked before the segments, as in `_serve_jobs`.
+        The account is checked before the segments, as in `_serve_jobs`, and
+        the role on the project before the revisions are looked at.
 
         Revisions are path segments, no body. `latest` and `dev` are refused:
         clients resolve them first (`hammerola/revdiff.py`, `commitOf` in
@@ -1664,14 +1909,18 @@ class HubHandler(BaseHTTPRequestHandler):
         unread bytes on an HTTP/1.1 connection would be parsed as the next
         request.
         """
-        if not self._require_token(close=True):
+        login = self._require(None, NEED_ACCOUNT, close=True)
+        if login is None:
             return None
         if len(rest) not in (3, 4):
             return self._error(404, "not found", {"Connection": "close"})
         pid, old, new = rest[:3]
         view = rest[3] if len(rest) == 4 else None
-        if not (self.server.store.valid_pid(pid)
-                and self.server.store.valid_build_id(old)
+        if not self.server.store.valid_pid(pid):
+            return self._error(404, "not found", {"Connection": "close"})
+        if not self._require_role(login, pid, NEED_READ, close=True):
+            return None
+        if not (self.server.store.valid_build_id(old)
                 and self.server.store.valid_build_id(new)):
             return self._error(404, "not found", {"Connection": "close"})
         for revision in (old, new):
@@ -1737,13 +1986,17 @@ class HubHandler(BaseHTTPRequestHandler):
         name; `latest` is followed here, so the job reads the revision it
         pointed at when asked, while `dev` is read where it stands.
 
-        The token first, then the body, then the build and what the body asks
-        of it (`inspection`). The work runs in a child, as a comparison's does
+        The account first, then the role on the project, then the body, then
+        the build and what the body asks of it (`inspection`). The work runs in a child, as a comparison's does
         (`jobs.InspectTask`). Every reply closes the connection, as
         `_handle_compare`'s.
         """
         close = {"Connection": "close"}
-        if not self._require_token(close=True):
+        login = self._require(None, NEED_ACCOUNT, close=True)
+        if login is None:
+            return None
+        if rest and not self._require_role(login, rest[0], NEED_READ,
+                                           close=True):
             return None
         body = self._take_body(MAX_INSPECT_BODY_BYTES,
                                too_large="the request is too large")
@@ -1829,11 +2082,15 @@ class HubHandler(BaseHTTPRequestHandler):
 
     # -- build jobs ------------------------------------------------
     def _serve_jobs(self, rest: list[str], with_body: bool):
-        """GET /api/v1/jobs/<id>[/log] — for whoever pushed (SPEC 8A.2).
+        """GET /api/v1/jobs/<id>[/log] — for whoever may read the project the
+        job belongs to (SPEC 8A.2).
 
-        The token is checked before the id, so 403 vs 404 reveals nothing.
+        The account is checked before the id, so 403 vs 404 reveals nothing;
+        a job of a project the account has no role on is as absent as one
+        that never was.
         """
-        if not self._require_token(with_body):
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
             return None
         if not rest or len(rest) > 2:
             return self._error(404, "not found", with_body=with_body)
@@ -1844,6 +2101,8 @@ class HubHandler(BaseHTTPRequestHandler):
         record = self.server.jobs.get(job_id)
         if record is None:
             return self._error(404, "not found", with_body=with_body)
+        if not self._require_role(login, record["pid"], NEED_READ, with_body):
+            return None
 
         if len(rest) == 2 and rest[1] == SNAPSHOT_NAME:
             # What a snapshot job drew, in its own directory; 404 until the
@@ -1872,13 +2131,18 @@ class HubHandler(BaseHTTPRequestHandler):
         """GET /api/v1/logs/<pid>/<revision> — what its build printed.
 
         The revision's own `.build.log`; 404 when there is none, and for every
-        malformed id. The token is checked first, as on every private route.
+        malformed id. The account is checked first, as on every private route,
+        then the role on the project.
         """
-        if not self._require_token(with_body):
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
             return None
         store = self.server.store
-        if len(rest) != 2 or not store.valid_pid(rest[0]) \
-                or not store.valid_build_id(rest[1]):
+        if len(rest) != 2 or not store.valid_pid(rest[0]):
+            return self._error(404, "not found", with_body=with_body)
+        if not self._require_role(login, rest[0], NEED_READ, with_body):
+            return None
+        if not store.valid_build_id(rest[1]):
             return self._error(404, "not found", with_body=with_body)
         try:
             raw = store.build_log_path(rest[0], rest[1]).read_bytes()
@@ -1896,10 +2160,14 @@ class HubHandler(BaseHTTPRequestHandler):
         The build is named as a snapshot names it (`_inspected_build`). Without
         `path`, `{"files": [{"path", "size"}, ...]}`; with it, that file's
         bytes as an attachment. `path` is looked up in that list and never
-        handed to git, so no revision syntax of git's reaches it. The token
-        first, as on every private route.
+        handed to git, so no revision syntax of git's reaches it. The account
+        first, as on every private route, then the role on the project.
         """
-        if not self._require_token(with_body):
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
+            return None
+        if rest and not self._require_role(login, rest[0], NEED_READ,
+                                           with_body):
             return None
         store = self.server.store
         located = self._inspected_build(rest)
@@ -1928,14 +2196,14 @@ class HubHandler(BaseHTTPRequestHandler):
         the project's repository: 200 `{"blob": <sha>}`, which a commit names
         (`_handle_commit`).
 
-        The token, then the project, then the body, which goes to a file on
+        The role on the project, then its existence, then the body, which goes to a file on
         the volume as it arrives, under the deadline a push's body has, and
         from there into git (`Store.write_blob`): a file may be big, and
         nothing here holds it in memory. No ceiling on its size, as a push has
         none. A blob no commit names stays in the repository, unreachable.
         """
         close = {"Connection": "close"}
-        if not self._require_token(close=True):
+        if self._require(pid, NEED_WRITE, close=True) is None:
             return None
         store = self.server.store
         if not (store.valid_pid(pid) and store.repo_dir(pid).is_dir()):
@@ -1965,10 +2233,10 @@ class HubHandler(BaseHTTPRequestHandler):
         follows at `/api/v1/jobs/<id>`; 200 `already` when the branch has them
         all; 409 with the conflicting paths; 422 and the reason otherwise.
 
-        The token first, then the body (JSON, a megabyte at most), then the
-        project, then the variant and the changes.
+        The role on the project first, then the body (JSON, a megabyte at
+        most), then the project's existence, then the variant and the changes.
         """
-        if not self._require_token(close=True):
+        if self._require(pid, NEED_WRITE, close=True) is None:
             return None
         body = self._take_body(MAX_HOOK_BODY_BYTES,
                                too_large="the commit's body is too large")
@@ -1993,19 +2261,49 @@ class HubHandler(BaseHTTPRequestHandler):
                    with_body: bool):
         """Everything under /git/: each project's repository, by git itself.
 
-        The token first, before the shape of the request, as on every private
-        route. Only the three requests of the smart protocol reach
+        The account first, before the shape of the request, as on every
+        private route; here a personal token may also arrive as the password of
+        `Authorization: Basic` (`_identify`). Then the request, whose service
+        says the role (`upload-pack` reads, `receive-pack` writes), then
+        `ensure_repo`. Only the three requests of the smart protocol reach
         `git http-backend` (`githttp.smart_request`); everything else under
         /git/, the dumb protocol's files included, is a 404. Every
         answer closes the connection: a git answer has no length, and a
         refusal may leave a body unread.
+
+        The refusals are `text/plain`, one sentence, which git prints as
+        `remote: ...`. Without any `TOKEN_HEADER` the refusal is a 401 with a
+        Basic challenge, which is what makes plain git ask for a password; with
+        a wrong one it is a 403, since the client `hammerola` is already
+        configured and a prompt would end in an obscure `could not read
+        Username` for an agent with no terminal. A project that is not there
+        is started by the admin's push alone, and `ensure_repo` is not called
+        for anybody else.
         """
         close = {"Connection": "close"}
-        if not self._require_token(with_body, close=True):
-            return None
+        login, _session = self._identify(basic=True)
+        if login is None:
+            self._refuse("bad or missing token")
+            if self.headers.get(TOKEN_HEADER, "").strip():
+                return self._git_refusal(403, GIT_NO_TOKEN_TEXT, with_body)
+            return self._git_refusal(401, GIT_NO_TOKEN_TEXT, with_body,
+                                     {"WWW-Authenticate": GIT_CHALLENGE})
         request = githttp.smart_request(method, rest, query)
         if request is None:
             return self._error(404, "not found", close, with_body=with_body)
+        need = NEED_WRITE if request.service == githttp.RECEIVE_PACK \
+            else NEED_READ
+        store = self.server.store
+        admin = login == self.server.settings.hub_admin
+        repo_exists = store.repo_dir(request.pid).is_dir()
+        if repo_exists or not admin:
+            role = self._role(login, request.pid) if repo_exists else None
+            if role is None:
+                self._refuse(f"no role on {request.pid}", login)
+                return self._git_refusal(404, GIT_NO_ROLE_TEXT, with_body)
+            if ROLE_RANK[role] < ROLE_RANK[need]:
+                self._refuse(f"{role} is not enough on {request.pid}", login)
+                return self._git_refusal(403, READ_ONLY_ERROR, with_body)
         length = 0
         if method == "POST":
             if self.headers.get("Transfer-Encoding", "").strip().lower() \
@@ -2030,15 +2328,25 @@ class HubHandler(BaseHTTPRequestHandler):
         githttp.end_of_request(self.server.store, request, self.server.mirror)
         return None
 
+    def _git_refusal(self, status: int, text: str, with_body: bool,
+                     extra: dict | None = None):
+        """A refusal under `/git/`: the sentence as `text/plain`, and the
+        connection closed."""
+        self._send(status, text.encode("utf-8"), "text/plain; charset=utf-8",
+                   CACHE_NONE, {"Connection": "close", **(extra or {})},
+                   with_body)
+        self.close_connection = True
+        return None
+
     # -- the project itself: rename, and remove ---------------------
     def _handle_rename(self, pid: str):
         """POST /api/v1/projects/<pid>/title — the TITLE and nothing else.
 
         No route changes an id (SPEC 3.1): every permanent URL is built from
-        it. The token is checked first; a missing project and an invalid id
-        get the same 404.
+        it. The role on the project is checked first; a missing project, an
+        invalid id and a project the account has no role on get the same 404.
         """
-        if not self._require_token(close=True):
+        if self._require(pid, NEED_WRITE, close=True) is None:
             return None
         body = self._take_body(MAX_TITLE_BODY_BYTES,
                                too_large="title body is too large")
@@ -2075,10 +2383,10 @@ class HubHandler(BaseHTTPRequestHandler):
         name rewritten, or built where neither the tip's own build nor the
         variant's `latest` holds that tree (`prereceive.commit_name`): 200 with the commit and the revision's
         address, 422 with the build's error. No id changes, as on `/title`.
-        The token is checked first, then the body, then whether the project
-        and the variant exist.
+        The role on the project is checked first, then the body, then whether
+        the project and the variant exist.
         """
-        if not self._require_token(close=True):
+        if self._require(pid, NEED_WRITE, close=True) is None:
             return None
         body = self._take_body(MAX_TITLE_BODY_BYTES,
                                too_large="names body is too large")
@@ -2124,6 +2432,8 @@ class HubHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
             return None
+        except sqlite3.Error:
+            return self._database_failed()
 
     def _handle_delete(self):
         """DELETE /api/v1/projects/<pid> — the whole project, all of it,
@@ -2135,9 +2445,12 @@ class HubHandler(BaseHTTPRequestHandler):
         comment queue, proposal and stored code. A proposal is a working
         document nobody was given a link to, so it can be removed alone.
 
-        The token is checked first; every miss is the same 404.
+        The account is checked first, then the route and the body, then the id
+        of the project and the role on it (each route does its own); every
+        miss is the same 404. `DELETE /api/v1/accounts/<login>` and the
+        members of a project go through here too (SPEC 7.5).
         """
-        if not self._require_token(close=True):
+        if self._require(None, NEED_ACCOUNT, close=True) is None:
             return None
         path, _, query = self.path.partition("?")
         segments = self._split(path)
@@ -2154,8 +2467,6 @@ class HubHandler(BaseHTTPRequestHandler):
                     not in ("", "0"):
                 return self._error(400, "this endpoint takes no body",
                                    {"Connection": "close"})
-            if not self.server.store.valid_pid(segments[3]):
-                return self._error(404, "not found")
             return call(self, rest, query, path.endswith("/"), True)
         return self._error(404, "not found", {"Connection": "close"})
 
@@ -2164,14 +2475,24 @@ class HubHandler(BaseHTTPRequestHandler):
 
         200 either way; the boolean says whether anything was stored.
         """
+        if not self.server.store.valid_pid(pid):
+            return self._error(404, "not found")
+        if not self._require_role(self._login, pid, NEED_WRITE):
+            return None
         return self._json(
             200, {"removed": self.server.proposal_store.remove(pid)})
 
     def _remove_project(self, pid: str):
-        """DELETE /api/v1/projects/<pid> — the project and all of it."""
+        """DELETE /api/v1/projects/<pid> — the project and all of it, its
+        roles included."""
+        if not self.server.store.valid_pid(pid):
+            return self._error(404, "not found")
+        if not self._require_role(self._login, pid, NEED_WRITE):
+            return None
         removed = self.server.store.remove_project(pid)
         if removed is None:
             return self._error(404, "not found")
+        self.server.accounts.remove_project(pid)
         # Only for a project that existed: comments anchor to <pid>/<commit>
         # (SPEC 7A.1).
         removed["comments"] = self.server.comment_store.remove_project(pid)
@@ -2181,8 +2502,19 @@ class HubHandler(BaseHTTPRequestHandler):
 
     # -- comment queue, write side ---------------------------------
     def _handle_comment_resolve(self, cid: str):
-        """POST /api/v1/comments/<id>/resolve — the agent closing an item."""
-        if not self._require_token(close=True):
+        """POST /api/v1/comments/<id>/resolve — the agent closing an item.
+
+        The account, then the comment (404 when there is none), then the
+        `write` role on the comment's project, then the body.
+        """
+        login = self._require(None, NEED_ACCOUNT, close=True)
+        if login is None:
+            return None
+        found = self.server.comment_store.get(cid)
+        if found is None:
+            return self._error(404, "not found", {"Connection": "close"})
+        if not self._require_role(login, found["pid"], NEED_WRITE,
+                                  close=True):
             return None
         length = self.headers.get("Content-Length")
         note = None
@@ -2213,16 +2545,16 @@ class HubHandler(BaseHTTPRequestHandler):
 
     def _handle_comment_post(self, pid: str, commit: str,
                              variant: str = None):
-        """POST /api/v1/comments/<pid>/<commit> — EDIT_TOKEN (SPEC 7A.2) —
-        and /api/v1/comments/<pid>/v/<variant>/dev, on another variant's
-        draft, with `variant`.
+        """POST /api/v1/comments/<pid>/<commit> — `write` on the project (SPEC
+        7A.2) — and /api/v1/comments/<pid>/v/<variant>/dev, on another
+        variant's draft, with `variant`.
 
-        The token is checked first, before the route and Content-Length, so
-        no unauthenticated caller makes the hub read and parse a body (SPEC
+        The role is checked first, before the route and Content-Length, so
+        no caller without one makes the hub read and parse a body (SPEC
         8A.1). Then everything refusable without reading, then the read.
         Early refusals close the connection (unread body bytes).
         """
-        if not self._require_token(close=True):
+        if self._require(pid, NEED_WRITE, close=True) is None:
             return None
 
         store = self.server.store
@@ -2243,7 +2575,8 @@ class HubHandler(BaseHTTPRequestHandler):
         if not meta.is_file():
             return self._error(404, "not found", {"Connection": "close"})
 
-        # No rate limit (SPEC 7A.4): the only caller holds EDIT_TOKEN.
+        # No rate limit (SPEC 7A.4): the only callers are the project's own
+        # people.
         # Everything from here down is about size.
         body = self._take_body(
             self.server.settings.comment_max_body_bytes,
@@ -2302,16 +2635,16 @@ class HubHandler(BaseHTTPRequestHandler):
 
     # -- the stored proposal, write side ---------------------------
     def _handle_proposal_post(self, pid: str):
-        """POST /api/v1/proposals/<pid> — EDIT_TOKEN.
+        """POST /api/v1/proposals/<pid> — `write` on the project.
 
         ONE PROPOSAL PER PROJECT: this replaces whatever was stored rather
         than adding to it, which is what saving a working document means.
 
-        The token is checked first, as in `_handle_comment_post`; early
+        The role is checked first, as in `_handle_comment_post`; early
         refusals close the connection. The project need not exist and is not
         looked up: only the validated id touches the store's root.
         """
-        if not self._require_token(close=True):
+        if self._require(pid, NEED_WRITE, close=True) is None:
             return None
         if not self.server.store.valid_pid(pid):
             return self._error(404, "not found", {"Connection": "close"})
@@ -2331,6 +2664,210 @@ class HubHandler(BaseHTTPRequestHandler):
             logger.warning(f"proposal on {pid} refused: {error.message}")
             return self._error(error.status, error.message)
         return self._json(200, record)
+
+    # -- accounts (SPEC 7.5) -----------------------------------------
+    def _json_body(self, too_large: str):
+        """The JSON object of the body, which every account route reads at
+        `MAX_TITLE_BODY_BYTES` at most. None once the refusal is written."""
+        body = self._take_body(MAX_TITLE_BODY_BYTES, too_large=too_large)
+        if body is None:
+            return None
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._error(422, "body is not valid JSON")
+            return None
+        if not isinstance(payload, dict):
+            self._error(422, "body must be a JSON object")
+            return None
+        return payload
+
+    def _handle_login(self):
+        """POST /api/v1/login `{"login", "password", "new"?}` — the browser's
+        sign-in: a session, which is then presented as `TOKEN_HEADER`.
+
+        Open to everybody, so it answers a wrong login and a wrong password
+        alike. A one-time password is taken only together with `new`, which
+        becomes the password; without it nothing is used up
+        (`AccountStore.sign_in`).
+        """
+        payload = self._json_body("login body is too large")
+        if payload is None:
+            return None
+        login = normalize_login(payload.get("login"))
+        password, new = payload.get("password"), payload.get("new")
+        if (login is None or not isinstance(password, str)
+                or not (new is None or isinstance(new, str))):
+            return self._login_refused(login)
+        token, why = self.server.accounts.sign_in(login, password, new)
+        if token is not None:
+            return self._json(200, {"token": token})
+        if why == LOGIN_SET_PASSWORD:
+            return self._json(403, {"error": "set your own password",
+                                    "set_password": True})
+        if why == LOGIN_TOO_SHORT:
+            return self._error(422, SHORT_PASSWORD_ERROR)
+        return self._login_refused(login)
+
+    def _login_refused(self, login: str | None):
+        self._refuse("wrong login or password", login)
+        return self._error(403, "wrong login or password")
+
+    def _serve_me(self, with_body: bool):
+        """GET /api/v1/me — who this is, and the personal token to show."""
+        login = self._require(None, NEED_ACCOUNT, with_body)
+        if login is None:
+            return None
+        return self._json(
+            200, {"login": login,
+                  "admin": login == self.server.settings.hub_admin,
+                  "token": self.server.accounts.token_of(login)},
+            CACHE_NONE, with_body=with_body)
+
+    def _handle_me(self, rest: list[str]):
+        """POST /api/v1/me/password and /api/v1/me/token — the asker's own
+        password and personal token."""
+        close = {"Connection": "close"}
+        login = self._require(None, NEED_ACCOUNT, close=True)
+        if login is None:
+            return None
+        if rest == ["token"]:
+            return self._json(200, {"token":
+                                    self.server.accounts.issue_token(login)},
+                              CACHE_NONE, close)
+        if rest != ["password"]:
+            return self._error(404, "not found", close)
+        payload = self._json_body("password body is too large")
+        if payload is None:
+            return None
+        current, new = payload.get("password"), payload.get("new")
+        if not isinstance(new, str):
+            return self._error(422, "`new` must be the new password")
+        why = self.server.accounts.change_password(login, current, new,
+                                                   self._session)
+        if why == LOGIN_TOO_SHORT:
+            return self._error(422, SHORT_PASSWORD_ERROR)
+        if why is not None:
+            self._refuse("wrong password", login)
+            return self._error(403, "wrong password")
+        return self._json(200, {})
+
+    def _serve_accounts(self, with_body: bool):
+        """GET /api/v1/accounts — every account and its roles; the admin's."""
+        if self._require(None, NEED_ADMIN, with_body) is None:
+            return None
+        return self._json(200, self.server.accounts.listing(), CACHE_NONE,
+                          with_body=with_body)
+
+    def _handle_accounts(self, rest: list[str]):
+        """POST /api/v1/accounts `{"login"}` — a new account and its one-time
+        password, shown once, to the admin who made it — and
+        POST /api/v1/accounts/<login>/password, which resets one: a new
+        one-time password, every browser sign-in of it gone, its token kept.
+        """
+        if self._require(None, NEED_ADMIN, close=True) is None:
+            return None
+        accounts = self.server.accounts
+        if not rest:
+            payload = self._json_body("account body is too large")
+            if payload is None:
+                return None
+            login = normalize_login(payload.get("login"))
+            if login is None:
+                return self._error(422, INVALID_LOGIN_ERROR)
+            try:
+                password = accounts.create_with_one_time_password(login)
+            except LoginTaken:
+                return self._error(409, "this login is taken")
+            logger.info(f"account {login} made")
+            return self._json(200, {"login": login, "password": password})
+        login = normalize_login(rest[0])
+        if len(rest) != 2 or rest[1] != "password" or login is None:
+            return self._error(404, "not found", {"Connection": "close"})
+        password = accounts.reset_password(login)
+        if password is None:
+            return self._error(404, NO_SUCH_ACCOUNT_ERROR,
+                               {"Connection": "close"})
+        logger.info(f"password of {login} reset")
+        return self._json(200, {"login": login, "password": password},
+                          CACHE_NONE, {"Connection": "close"})
+
+    def _remove_account(self, login: str):
+        """DELETE /api/v1/accounts/<login> — with its roles and sign-ins. The
+        admin's own account is refused: the next start would make it again."""
+        if not self._require_role(self._login, None, NEED_ADMIN):
+            return None
+        login = normalize_login(login)
+        if login == self.server.settings.hub_admin:
+            return self._error(422, "the hub's admin account cannot be "
+                                    "removed")
+        if login is None or not self.server.accounts.delete(login):
+            return self._error(404, NO_SUCH_ACCOUNT_ERROR)
+        logger.info(f"account {login} removed")
+        return self._json(200, {"removed": login})
+
+    def _members_of(self, pid: str, with_body: bool = True,
+                    close: bool = False, login: str | None = None) -> bool:
+        """`write` on a project that is there: what the routes of a project's
+        members need. Answers the refusal itself. `login` when the route has
+        already asked for the account."""
+        extra = {"Connection": "close"} if close else None
+        if login is None:
+            login = self._require(None, NEED_ACCOUNT, with_body, close)
+            if login is None:
+                return False
+        store = self.server.store
+        if not store.valid_pid(pid):
+            self._error(404, "not found", extra, with_body=with_body)
+            return False
+        if not self._require_role(login, pid, NEED_WRITE, with_body, close):
+            return False
+        if not store.project_exists(pid):
+            self._error(404, "not found", extra, with_body=with_body)
+            return False
+        return True
+
+    def _serve_members(self, pid: str, with_body: bool):
+        """GET /api/v1/projects/<pid>/members — who may do what here."""
+        if not self._members_of(pid, with_body):
+            return None
+        return self._json(
+            200, {"admin": self.server.settings.hub_admin,
+                  "members": self.server.accounts.members(pid)},
+            CACHE_NONE, with_body=with_body)
+
+    def _handle_member(self, pid: str, login: str):
+        """POST /api/v1/projects/<pid>/members/<login> `{"role"}` — give an
+        existing account a role, or change it."""
+        if not self._members_of(pid, close=True):
+            return None
+        payload = self._json_body("role body is too large")
+        if payload is None:
+            return None
+        role = payload.get("role")
+        if role not in ROLES:
+            return self._error(422, f"`role` must be one of {', '.join(ROLES)}")
+        login = normalize_login(login)
+        if login == self.server.settings.hub_admin:
+            return self._error(422, "the hub's admin has access to every "
+                                    "project")
+        if login is None or not self.server.accounts.set_role(pid, login,
+                                                              role):
+            return self._error(404, NO_SUCH_ACCOUNT_ERROR)
+        logger.info(f"{login} is {role} on {pid}")
+        return self._json(200, {"login": login, "role": role})
+
+    def _remove_member(self, pid: str, login: str):
+        """DELETE /api/v1/projects/<pid>/members/<login> — take the role
+        away."""
+        if not self._members_of(pid, login=self._login):
+            return None
+        login = normalize_login(login)
+        if login is None:
+            return self._error(404, NO_SUCH_ACCOUNT_ERROR)
+        self.server.accounts.remove_role(pid, login)
+        logger.info(f"{login} has no role on {pid} any more")
+        return self._json(200, {"removed": login})
 
     def _body_length(self, limit: int | None = None, *,
                      too_large: str = "") -> int | None:
@@ -2429,6 +2966,14 @@ def create_server(settings, *, build_runner=None, compare_runner=None,
     `run_published` and the `src.jobs` defaults so a test can drive the
     pipeline without CadQuery or observe a full queue.
     """
+    # Before anything is started, so a file that cannot be read leaves no
+    # threads and no socket behind: the hub does not start (AccountsUnreadable).
+    account_store = AccountStore(Path(settings.data_dir) / ACCOUNTS_FILE)
+    one_time = account_store.ensure_admin(settings.hub_admin)
+    if one_time is not None:
+        announce_one_time_password(settings.hub_admin, one_time, sys.stderr)
+    # What the keys of a build's files are derived from (`files_key`).
+    files_secret = hub_secret(settings.data_dir)
     store = Store(data_dir=settings.data_dir)
     # A separate tree: a comment must not inherit a build directory's
     # immutable caching or public reach (SPEC 7A.3).
@@ -2483,7 +3028,8 @@ def create_server(settings, *, build_runner=None, compare_runner=None,
     server.jobs = job_store
     server.builds = builds
     server.mirror = mirror
-    server.edit_token = settings.edit_token
+    server.accounts = account_store
+    server.files_secret = files_secret
     # What the pre-receive hook presents (`_handle_pre_receive`): 128 bits, made
     # here and handed to git's environment only.
     server.hook_secret = secrets.token_hex(16)

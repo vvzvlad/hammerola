@@ -93,7 +93,7 @@ log.
 **The model is public, the files go with a link that includes them, and the
 code is not.** A build's page and the geometry it is drawn from are anonymous:
 being given the link is what lets you look at the part. Its STEP/STL/3MF leave
-only with the one secret or with a link the owner's Share window made with the
+only with a token of an account on the project or with a link the owner's Share window made with the
 files included. Documents are the exception, on purpose: every file a project
 lists as one opens to the link alone, whatever its extension, because that link
 is how a revision goes to a workshop or a fab as the complete set — so whoever
@@ -120,8 +120,9 @@ by definition:
 ```bash
 mkdir -p ~/.local/bin
 curl -fsSL <hub>/start/hammerola -o ~/.local/bin/hammerola && chmod +x ~/.local/bin/hammerola
-hammerola login <hub>   # once per machine; the password is prompted for, then the
-                        # agent instructions go into ~/.claude/skills/hammerola/
+hammerola login <hub>   # once per machine; the personal token is prompted for (the hub's
+                        # page, account menu, Personal token), then the agent
+                        # instructions go into ~/.claude/skills/hammerola/
 ```
 
 The instructions are a directory — a short `SKILL.md` an agent keeps in front of
@@ -181,7 +182,7 @@ their hub is empty on the strength of an error. It is what the SIGN-IN PAGE of a
 hub nobody has pushed to reads: instead of a login form and nothing else, it
 draws five lines to hand an agent — what this hub's address is, the command
 that installs the client, the one that logs in and installs the skill, read the
-skill and follow it, ask the owner for the token. The addresses in it are built
+skill and follow it, the personal token is in the account menu. The addresses in it are built
 from the browser's own origin and the manifest's paths, so nothing here names a
 deployment; the request is made only
 when the form is what is on the screen, and every failure of it is silence.
@@ -627,10 +628,14 @@ length in the file itself:
   hand. The volume's real name is `<stack>_<key>`, composed at deploy time —
   getting it wrong does not fail, it silently starts the service from a fresh
   empty one with all the state still sitting in the volume nothing references.
-* **One secret to get in, `EDIT_TOKEN`.** It is what publishing, the repositories, the log, the
-  comment queue, renaming and removing all check; everything else is optional
-  or has a default in `src/settings.py`. Without it the service refuses to
-  start and says which variable is missing, rather than coming up
+* **Accounts to get in, and `HUB_ADMIN` names the first.** An account has a role on each
+  project: `read` clones and looks, `write` also pushes, comments, renames, removes and
+  hands out roles. Publishing, the repositories, the log, the comment queue, renaming
+  and removing all check it; the person a project is shared with clones it with plain
+  `git clone https://<hub>/git/<pid>.git` and the token as the password (git's
+  `could not read Username` means the hub wants an account: run `hammerola login`).
+  Everything else is optional or has a default in `src/settings.py`. Without `HUB_ADMIN`
+  the service refuses to start and says which variable is missing, rather than coming up
   half-configured.
 * **The KiCad service on a network of its own.** It has no authentication, so
   it sits on an `internal` network that only the hub shares, and the reverse

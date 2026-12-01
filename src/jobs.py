@@ -106,8 +106,8 @@ KNOWN_STATES = frozenset((STATE_QUEUED, STATE_BUILDING, STATE_DONE, STATE_FAILED
 
 # 16 bytes from `secrets`, base64url-encoded: 22 characters out of the alphabet
 # below. UNGUESSABLE rather than sequential, because the id is the only thing
-# guarding a job — the status and the log are readable by anyone holding
-# EDIT_TOKEN, and a counter would let one pusher walk every other project's
+# guarding a job — the status and the log are readable by anyone with a role on
+# the project, and a counter would let one pusher walk every other project's
 # build logs by subtracting one.
 JOB_ID_BYTES = 16
 SAFE_JOB_ID = re.compile(r"\A[A-Za-z0-9_-]{22}\Z")

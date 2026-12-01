@@ -4,7 +4,7 @@ There is no build retention window, no job retention, and no comment ceiling: a
 revision is tens of megabytes, and disk is cheaper than a mechanism that has to be
 written, tested, explained and can delete the wrong thing. A comment ceiling would
 be the harsher shape, refusing the NEXT comment on a build for good. There is no
-rate limit either: writing takes EDIT_TOKEN, and its holder can delete the project
+rate limit either: writing takes the `write` role, and its holder can delete the project
 outright.
 
 This file tests the ABSENCE of these mechanisms, which does not fail on its own.

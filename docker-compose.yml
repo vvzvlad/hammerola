@@ -62,12 +62,13 @@ services:
     # an `env_file:` with an absolute host path: Portainer runs compose inside its own
     # container, so that path resolves in the Portainer server's filesystem, not on the host.
     environment:
-      # The only secret to get in, one for the whole system. Replace XXX before deploying. It is the
-      # `X-Hammerola-Token` value on every route that changes something or reads something
-      # private (publishing, a build's sources and log, renaming or removing a project, the
-      # comment queue). The public pages have no read-side auth. The same value goes to
-      # whatever publishes here: a model repository's CI secret and `hammerola login`.
-      EDIT_TOKEN: XXX
+      # The login of the hub's admin. Replace XXX before deploying. The admin is the one account that
+      # starts projects and makes accounts; everybody else gets a role on a project from an
+      # account that has `write` there. On every start, until the admin has a password of
+      # their own, the hub prints a one-time password and a sign-in link to its log. The
+      # public pages have no read-side auth; whatever else is private takes an account's
+      # personal token in `X-Hammerola-Token` (`hammerola login`, and a model repository's CI).
+      HUB_ADMIN: XXX
       # The KiCad sidecar below, by its service name on the `kicad` network. Optional: it
       # exports the boards builds place and the `.glb` documents the hub makes; without it
       # only a model that loads a board, or a listed `.glb` the tree does not hold, fails.
@@ -96,7 +97,7 @@ services:
       # No retention variable exists: a published build is never deleted, so the volume grows
       # until cleared by hand.
       # The size ceilings on the comment endpoint; defaults are in src/settings.py. There is no
-      # count ceiling or rate limit: writing a comment takes EDIT_TOKEN.
+      # count ceiling or rate limit: writing a comment takes the `write` role.
       # COMMENT_MAX_TEXT_CHARS: 4000
       # COMMENT_MAX_PHOTO_BYTES: 8388608   # 8 MiB per photo or rendered frame
       # COMMENT_MAX_BODY_BYTES: 20971520   # 20 MiB for the whole form

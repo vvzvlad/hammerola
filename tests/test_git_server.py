@@ -63,13 +63,13 @@ def remove(hub, pid):
                          trust_env=False)
 
 
-def test_a_clone_needs_the_token_and_is_refused_403_without_it(hub, tmp_path):
+def test_a_clone_needs_the_token_and_is_asked_a_password_without_it(hub, tmp_path):
     url = f"{hub.url}/git/clone1.git"
     refused = git("clone", url, tmp_path / "anonymous", check=False)
     assert refused.returncode != 0
-    # The whole phrase: the hub's random port is in stderr too.
-    assert "returned error: 403" in refused.stderr, refused.stderr
-    assert "returned error: 401" not in refused.stderr
+    # The 401 and its Basic challenge are what make git ask for a password; the
+    # test's git may not, so it reports it cannot.
+    assert "could not read Username" in refused.stderr, refused.stderr
     # Refused before the repository is looked at, let alone created.
     assert not hub.store.repo_dir("clone1").exists()
 
@@ -95,9 +95,10 @@ def test_only_the_smart_protocol_is_answered(hub):
         assert hub.get(path, headers=headers).status_code == 404, path
     assert hub.request("POST", "/git/smart1.git/info/refs",
                        headers=headers).status_code == 404
-    # The token is asked for first, whatever the path.
-    assert hub.get("/git/smart1.git/HEAD").status_code == 403
-    assert advertise(hub, "smart1", token=None).status_code == 403
+    # The account is asked for first, whatever the path.
+    assert hub.get("/git/smart1.git/HEAD").status_code == 401
+    assert advertise(hub, "smart1", token=None).status_code == 401
+    assert advertise(hub, "smart1", token="wrong").status_code == 403
 
 
 def test_a_chunked_push_reaches_the_hook_whole(hub, tmp_path):
@@ -141,14 +142,15 @@ def test_a_fetch_git_gzips_reaches_the_backend(hub, tmp_path):
 
 
 def test_git_runs_in_a_clean_environment(monkeypatch, tmp_path):
-    """Neither EDIT_TOKEN nor a stray GIT_* of the hub's own reaches git.
+    """Neither a secret of the hub's nor a stray GIT_* reaches git.
 
     What does reach it, beside the request, is the way back for the hook.
     """
-    monkeypatch.setenv("EDIT_TOKEN", "the-hub-secret")
+    monkeypatch.setenv("MIRROR_CREDENTIALS", "the-hub-secret")
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere"))
     monkeypatch.setenv("HOME", str(tmp_path))
-    request = githttp.GitRequest("POST", "env1", "/env1.git/git-upload-pack", "")
+    request = githttp.GitRequest("POST", "env1", githttp.UPLOAD_PACK,
+                                 "/env1.git/git-upload-pack", "")
     headers = {"Content-Type": "application/x-git-upload-pack-request",
                "Content-Encoding": "gzip", "Git-Protocol": "version=2",
                "X-Hammerola-Token": "the-hub-secret"}

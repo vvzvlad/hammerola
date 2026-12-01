@@ -13,7 +13,7 @@
 //     block cannot be written without it;
 //   * its absence is an error: `expectTheDouble()` runs before every test.
 //
-// That matters most for the token, the one secret these pages hold.
+// That matters most for the token, the one credential these pages hold.
 //
 // The keys are written out rather than imported because they are the
 // observable: the pointer key is read by `static/_v/pointer_pref.js` (compared
@@ -90,10 +90,9 @@ afterEach(() => {
 
 // -- the token ---------------------------------------------------------------
 // What separates the customer from the viewer: having it opens notes, moving a
-// part and writing a comment. ONE KEY FOR THE WHOLE SITE, because the hub has
-// one secret (EDIT_TOKEN) and the front page — which names no project — is a
-// place to enter it. It is a key that can be revoked rather than an account, so
-// it lives in this browser, removable in one click.
+// part and writing a comment. ONE KEY FOR THE WHOLE SITE, because a token is of
+// an account and not of a project, and the front page — which names no project —
+// is the place to sign in. It lives in this browser, removable in one click.
 
 describe('the token', () => {
   it('is stored under one site-wide key, and read back', () => {

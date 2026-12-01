@@ -3,11 +3,12 @@
 // Kept out of the components because none of it is React and all of it is the
 // hub's contract. The URL scheme is the whole of the addressing (src/app.py):
 //
-//     /index.json                       what is on this hub -- EDIT_TOKEN. The
+//     /index.json                       what is on this hub -- an account, and
+//                                       the projects it has a role on. The
 //                                       guarded routes in this list are marked
-//                                       with the secret's name, as this one is;
-//                                       the comment, job and source APIs are
-//                                       guarded too and are simply not listed
+//                                       as this one is; the comment, job and
+//                                       source APIs are guarded too and are
+//                                       simply not listed
 //     /start                            where to get the skill and the client,
 //                                       and whether anything is published here
 //                                       yet -- PUBLIC. `meta.json` below is
@@ -20,8 +21,9 @@
 //     /project/<pid>/<slot>/            the page, where <slot> is a commit id
 //                                       or one of the two moving names
 //     /project/<pid>/<slot>/meta.json   this build: title, views, part catalogue
-//     /project/<pid>/builds.json        the picker: pointers plus the history
-//                                       -- EDIT_TOKEN
+//     /project/<pid>/builds.json        the picker: pointers plus the history,
+//                                       the asker's `role` and the keys of the
+//                                       files -- a role on the project
 //     /project/<pid>/variants.json      the project's variants, its branches:
 //                                       the default first -- PUBLIC
 //     /project/<pid>/v/<variant>/...    `builds.json`, `latest/` and `dev/` of
@@ -30,18 +32,23 @@
 //                                       variants hold it (`buildPath`)
 //     /project/<pid>/<slot>/<view file> the geometry, ~2 MB of it
 //     /project/<pid>/<a>/compare/<b>/   the two documents of one comparison --
-//                                       EDIT_TOKEN, both of them; see the
+//                                       a role, both of them; see the
 //                                       section further down. The PAGE at that
 //                                       address is the page of build <a>, which
 //                                       is what `pageFrom` below reads off it
 //     /api/v1/projects/<pid>            DELETE: the project and everything under
-//                                       it -- EDIT_TOKEN. The one address here
+//                                       it -- `write`. The one address here
 //                                       that UNMAKES something
 //     /api/v1/projects/<pid>/names      POST: a new name for the project, a
 //                                       variant, a view or a document,
 //                                       committed to project.json on the
 //                                       variant's branch and published before
-//                                       the answer -- EDIT_TOKEN
+//                                       the answer -- `write`
+//     /api/v1/login                     POST: a login and a password, a browser
+//                                       sign-in back
+//     /api/v1/me                        GET: who this is, and the personal token
+//                                       /me/token POST: a new one;
+//                                       /me/password POST: a new password
 //
 // A comparison's SCENE is not fetched here: the viewport fetches it to render
 // it and hands the tree back on `hmr:model`.
@@ -263,7 +270,8 @@ export const loadVariants = (pid) =>
 export class Unauthorized extends Error {}
 
 /**
- * Every project's card, as `Store._refresh_index` wrote them — BEHIND THE TOKEN.
+ * The cards of the projects this account has a role on, as
+ * `Store._refresh_index` wrote them, each with its `role` — BEHIND AN ACCOUNT.
  *
  * The only document on the service that enumerates what exists, so it is
  * guarded while a build page is not (src/app.py). This function is both the
@@ -282,6 +290,60 @@ export async function loadIndex(token) {
   if (!response.ok) throw new Error(`/index.json -> HTTP ${response.status}`);
   return response.json();
 }
+
+// -- the account -------------------------------------------------------------
+
+/** What the hub said about a refusal of the account routes: its own sentence. */
+export class AccountRefused extends Error {
+  constructor(message, status, body) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * One request to an account route. Resolves with the parsed body of a 2xx;
+ * rejects with `AccountRefused` (the hub's sentence, the status and the body,
+ * `set_password` among its fields) for any other answer the hub gave, and with
+ * whatever `fetch` threw when it gave none.
+ */
+async function accountCall(url, token, method, payload) {
+  const headers = { ...tokenHeader(token) };
+  if (payload !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+    cache: 'no-store',
+  });
+  let body = null;
+  try { body = await response.json(); } catch (error) { body = null; }
+  if (!response.ok) {
+    throw new AccountRefused((body && body.error) || `${url} -> HTTP ${response.status}`,
+      response.status, body);
+  }
+  return body;
+}
+
+/**
+ * `POST /api/v1/login`: the browser's sign-in, `{token}` on success. A
+ * one-time password comes with `newPassword`, which becomes the password; the
+ * hub refuses one without it with `set_password` in the body.
+ */
+export const signIn = (login, password, newPassword) => accountCall(
+  '/api/v1/login', null, 'POST',
+  newPassword ? { login, password, new: newPassword } : { login, password });
+
+/** `GET /api/v1/me`: `{login, admin, token}`; `token` is null before one was issued. */
+export const loadMe = (token) => accountCall('/api/v1/me', token, 'GET');
+
+/** `POST /api/v1/me/token`: a new personal token in place of the old one. */
+export const issuePersonalToken = (token) => accountCall('/api/v1/me/token', token, 'POST', {});
+
+/** `POST /api/v1/me/password`: the other browser sign-ins end with it. */
+export const changePassword = (token, password, newPassword) => accountCall(
+  '/api/v1/me/password', token, 'POST', { password, new: newPassword });
 
 /**
  * A card's link: THE PROJECT, and never one of its pointers.
@@ -458,9 +520,9 @@ export async function loadStart() {
 //     /project/<pid>/<a>/compare/<b>/scene.json?v=<view>   both revisions and
 //                                                  the difference between them,
 //                                                  in the ordinary shape of a
-//                                                  view file           EDIT_TOKEN
+//                                                  view file           a role
 //     /project/<pid>/<a>/compare/<b>/report.json?v=<view>  what happened to each
-//                                                  part, as numbers    EDIT_TOKEN
+//                                                  part, as numbers    a role
 //
 // A comparison is of one VIEW (`?v=`): the scene is built from the two
 // revisions' view documents (`cadbuild/comparescene.py`), and each is cached
@@ -580,7 +642,7 @@ const HUB_REFUSED = 'The hub refused the token';
  * `{response}` or `{error}`, never both. Not `guarded`: here the 403 is a
  * sentence and the init goes out as written, except that the token is merged
  * into `headers` — so a caller's `Content-Type` survives and `FormData` goes
- * without one. The header is unconditional; `_authorized` in `src/app.py`
+ * without one. The header is unconditional; `_require` in `src/app.py`
  * refuses an empty token and a missing header alike.
  */
 export async function askHub(url, token, init) {

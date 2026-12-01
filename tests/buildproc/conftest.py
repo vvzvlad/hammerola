@@ -135,7 +135,7 @@ def project(tmp_path):
 def hub_secrets(monkeypatch):
     """Put the hub's real secrets into the PARENT's environment.
 
-    The names are the ones src/settings.py declares: the one secret to get in
+    The names are the ones src/settings.py declares: the admin's login to get in
     and the forge tokens that only go out, and the values are
     distinctive so a test can look for the VALUE anywhere in a log rather than
     only for the name. Without this fixture the suite would be asserting the
@@ -143,8 +143,9 @@ def hub_secrets(monkeypatch):
     implementation, including one that inherits `os.environ` whole.
     """
     secrets = {
-        # The one secret to get in.
-        "EDIT_TOKEN": "edit-token-must-not-leak-4a1f",
+        # The admin's login: no credential, but nothing of the hub's own
+        # environment reaches a build.
+        "HUB_ADMIN": "hub-admin-must-not-leak-4a1f",
         # The forge tokens, which only go out: src/settings.py declares them too.
         "MIRROR_CREDENTIALS":
             "https://u:mirror-token-must-not-leak-9b2e@forge.example",

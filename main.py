@@ -6,6 +6,7 @@ import threading
 
 from loguru import logger
 
+from src.accounts import AccountsUnreadable
 from src.app import create_server
 from src.buildproc import HardeningFailed, hide_process_from_same_uid
 from src.settings import settings
@@ -72,11 +73,16 @@ def main():
         logger.error(f"Refusing to start: {exc}")
         raise SystemExit(1) from exc
     # This exact string is the CI smoke gate's STARTUP_MARKER (ci/smoke.py): it
-    # proves settings parsed (EDIT_TOKEN arrived) and logging is up. Rename it
+    # proves settings parsed (HUB_ADMIN arrived) and logging is up. Rename it
     # only together with that constant.
     logger.info("Starting hammerola")
 
-    server = create_server(settings)
+    try:
+        server = create_server(settings)
+    except AccountsUnreadable as exc:
+        # Fatal: opening the doors would be the wrong way to fail.
+        logger.error(f"Refusing to start: {exc}")
+        raise SystemExit(1) from exc
     # Before serving: the build pool is already running.
     install_stop_handler(server)
     host, port = server.server_address[:2]

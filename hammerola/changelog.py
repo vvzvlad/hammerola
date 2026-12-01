@@ -110,6 +110,16 @@ ENTRIES = {
         "closest points, and whether it was measured exactly on STEP or on "
         "the view's mesh.",
     ),
+    "0.8.0": (
+        "The hub no longer has one shared password: sign in on the hub's page "
+        "with your own account, copy your personal token from the account "
+        "menu (Personal token), and run `hammerola login` again, pasting that "
+        "token. Until you do, the hub answers 403 to every command.",
+        "A 403 that carries the hub's own sentence, such as `read-only access "
+        "to this project`, is a role refusal, not a wrong token: running "
+        "`hammerola login` again does not help, and only the hub's admin or a "
+        "member with `write` on the project can give you the role.",
+    ),
 }
 
 

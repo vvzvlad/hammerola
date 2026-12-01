@@ -98,7 +98,7 @@ describe('the switcher', () => {
       meta: { project: 'fixture', commit: REV, built: '2026-10-26T10:00:00Z', parts: {},
               views: [{ id: 'assembled', name: 'assembled', file: 'a.json', parts: [], gzip: 1 }] },
       builds: token ? { has_dev: false, latest: REV, builds: [{ commit: REV, built: '' }],
-                        files_keys: { latest: 'key-of-latest', [REV]: 'key-of-rev' } } : null,
+                        share_keys: { latest: 'key-of-latest', [REV]: 'key-of-rev' } } : null,
       token,
     },
   })

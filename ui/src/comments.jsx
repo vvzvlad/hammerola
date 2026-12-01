@@ -83,7 +83,7 @@ export async function readFeed(page, token, quiet = false) {
 /**
  * Close an item in the queue.
  *
- * `POST /api/v1/comments/<id>/resolve` takes the same EDIT_TOKEN the page
+ * `POST /api/v1/comments/<id>/resolve` takes the same token the page
  * holds. Body-less on purpose: the route reads an optional `note`, which is
  * the agent's word about what it did, not the reader's.
  *

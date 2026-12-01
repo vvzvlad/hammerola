@@ -732,7 +732,7 @@ describe('load', () => {
   })
 
   describe('the token a guarded document wants', () => {
-    // One view file on this site is behind EDIT_TOKEN — the scene of a
+    // One view file on this site needs a token — the scene of a
     // comparison — and this element is what fetches it, because it
     // fetches every view file it renders and there is deliberately no second
     // entrance. So the secret arrives in `hmr:state` like everything else, and

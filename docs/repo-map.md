@@ -103,15 +103,24 @@
   no process, `"kind": "documents"` in meta.json), answering with the same
   `BuildOutcome` a model's build does, so `publish_built`, `latest`,
   `builds.json` and the card are the ordinary path
+- `src/accounts.py` — the accounts (issue #162): `AccountStore` over
+  `data/accounts.db` (sqlite, one connection per operation; tables `accounts`,
+  `sessions`, `members`), the password hash, the personal token, the sessions, the
+  roles on projects, `ensure_admin` for the account `HUB_ADMIN` names, and
+  `hub_secret` — `data/hub-secret`, the secret the files' keys are derived from
+  (`files_key` in `src/app.py`). A file it cannot read stops the start
+  (`AccountsUnreadable`). Tested in `tests/test_accounts.py`; the HTTP side — the
+  role matrix, git, login, keys — in `tests/test_access.py`
 - `src/githttp.py` — the git server (issue #127): each project's bare
   repository, `data/repos/<pid>.git`, served under `/git/<pid>.git/` by
-  `git http-backend` behind EDIT_TOKEN. The hub checks the token and hosts the
+  `git http-backend` behind an account's role (`read` for clone and fetch, `write`
+  for a push). The hub checks the account and hosts the
   CGI; git answers. Only the three requests of the smart protocol reach the
   backend (`smart_request`), so the dumb protocol's files are a 404. The
   stdlib's `CGIHTTPRequestHandler` does not fit: it neither decodes a chunked
   body, which is how git sends a big push, nor streams the answer. The backend
   gets a CLEAN environment — `PATH` and `HOME` (`store.git_environment`) plus
-  the CGI variables, so EDIT_TOKEN reaches no git process and no hook — and the
+  the CGI variables, so no token reaches a git process or a hook — and the
   server's git configuration as `GIT_CONFIG_COUNT` variables (`SERVER_CONFIG`),
   so it changes with the image and no repository on the volume needs a
   migration. A client that goes away does not stop the backend: the rest of
@@ -354,7 +363,7 @@
 - `tests/` — pytest. `tests/cadbuild/` is the moved suite and has a `conftest.py`
   of its own: its `isolated_project` fixture is autouse and would otherwise
   chdir every hub test into a scratch project. `tests/client/` has one too, and
-  it takes two things AWAY from every test in it: the `EDIT_TOKEN` that
+  it takes two things AWAY from every test in it: the `HUB_ADMIN` that
   `tests/conftest.py` puts in the environment for `src.settings` (the client
   reads the same name and would push with the wrong secret), and the developer's
   real `~/.config/hammerola/env` (a suite that read it could pass only on a
@@ -892,7 +901,7 @@
   never looks at the artefact. (b) proves the startup guard fires and NAMES the
   missing variable. It used to prove more — that the guard names EVERY missing
   variable, not just the first — and it could, because there were two
-  credentials; with one (`EDIT_TOKEN`, step 0) that property moved to
+  credentials; with one (`HUB_ADMIN`) that property moved to
   `tests/test_config_errors.py`, which can hand the guard a settings class with
   several required fields. Read `REQUIRED_VARIABLES` there before assuming the
   gate still covers it.

@@ -95,7 +95,7 @@ def resolve(args) -> int:
 def files(args) -> int:
     """Save one comment's attachments to disk. -> exit code.
 
-    The bytes, not the URL: the attachment route needs `EDIT_TOKEN`, so a URL
+    The bytes, not the URL: the attachment route needs the token, so a URL
     would push the reader to dig the secret out of the configuration. No
     project is needed, as in `resolve`.
     """

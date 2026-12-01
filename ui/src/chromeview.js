@@ -134,10 +134,10 @@ export function chromeView(s, props, deps) {
   // The Share window's address and the key it may add, read once: the link
   // text and Copy must say the same thing. `s.share.id` is `latest` or a full
   // commit, never the shortened one a row shows; `latest` is the one of the
-  // variant on screen. The key is the hub's own (`files_keys` on builds.json,
+  // variant on screen. The key is the hub's own (`share_keys` on builds.json,
   // the variant's); without one the box cannot be ticked.
   const share = s.share || null;
-  const shareKeys = (s.builds && s.builds.files_keys) || null;
+  const shareKeys = (s.builds && s.builds.share_keys) || null;
   const shareKey = share && shareKeys
     && Object.prototype.hasOwnProperty.call(shareKeys, share.id)
     && typeof shareKeys[share.id] === 'string' ? shareKeys[share.id] : '';

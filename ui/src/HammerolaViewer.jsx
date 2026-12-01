@@ -18,7 +18,7 @@
  *   DIFF           -> two documents computed on request: `scene.json`, an
  *                     ordinary view payload for the viewport already on the
  *                     page, and `report.json`, the list of parts the panel
- *                     draws. Both are behind EDIT_TOKEN and exist only once
+ *                     draws. Both are behind a role and exist only once
  *                     asked for — see hub.js and `runCompare` below.
  *   notes          -> two things sharing one word; the box on the canvas labels
  *                     them. Both hang on the catalogue key, the part's
@@ -29,7 +29,7 @@
  *                     `meta.parts[key]` and shown to everyone. A part with
  *                     nothing to say has no `note` key.
  *   comments       -> the project's queue, read and written under the same
- *                     EDIT_TOKEN. `loadFeed` fetches it, the rail draws all of
+ *                     token. `loadFeed` fetches it, the rail draws all of
  *                     it oldest first, and a build swap neither refetches nor
  *                     clears it: the queue belongs to the project, not one
  *                     revision (SPEC 7A.3). A comment is bound to the catalogue
@@ -1534,7 +1534,7 @@ export default class HammerolaViewer extends React.Component {
     const cmpReady = s.cmp.length === 2;
     return {
       subtitle: s.meta ? this.subtitle() : '',
-      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens notes, moving a part' + (filesOn() ? ', writing a comment, and Files, the revision\'s files in git' : ' and writing a comment') + '. Without one you can still orbit, read the tree, cut a section and measure; the files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
+      tokenHint: 'Your personal token, from the account menu on the hub\'s front page (or sign in there) — the same string `hammerola login` asks for. It opens notes, moving a part' + (filesOn() ? ', writing a comment, and Files, the revision\'s files in git' : ' and writing a comment') + '. Without one you can still orbit, read the tree, cut a section and measure; the files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
       watching: true,
       pending: !!s.pending,
       revisions: {
@@ -3203,7 +3203,7 @@ export default class HammerolaViewer extends React.Component {
    * computed is two fetches, a new one is a POST and a wait. Queueing first
    * would spend a CAD process on an answer already on the volume.
    *
-   * No token is not a failure: both documents are behind EDIT_TOKEN, so the
+   * No token is not a failure: both documents are behind a role, so the
    * panel says the reader needs one instead of showing the hub's 403.
    */
   async runCompare(pair, view) {
@@ -4215,7 +4215,7 @@ export default class HammerolaViewer extends React.Component {
 
   // -- has a newer build landed while we were looking at this one? ----------
   // The only build question with a source: `building` and `failed` need a job
-  // id, and although `GET /api/v1/jobs/<id>` exists behind EDIT_TOKEN, nothing
+  // id, and although `GET /api/v1/jobs/<id>` exists behind a role, nothing
   // tells this page which job produced its build. It never swaps the model by
   // itself: someone mid-section with half the tree hidden would read a model
   // changing under them as a breakage.
@@ -4387,7 +4387,7 @@ export default class HammerolaViewer extends React.Component {
 
   /**
    * The project's stored proposal, fetched — one document per project, behind
-   * the same EDIT_TOKEN everything else on this page is behind.
+   * the same token everything else on this page is behind.
    *
    * Called only where the token arrives (`componentDidMount` and `tokenSave`),
    * not with `loadFeed`'s post-comment refetch, which would re-adopt the stored

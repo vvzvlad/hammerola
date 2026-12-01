@@ -14,7 +14,7 @@ things it needs, and one document that names them.
     GET /start/template.tar.gz    a model directory that builds as it stands
 
 All four are public: they are the software, identical on every deployment,
-and say nothing about what is published here. Behind `EDIT_TOKEN` they would be
+and say nothing about what is published here. Behind an account they would be
 circular, since the manifest is for somebody who has no token yet.
 
 `empty` is the one statement about this instance made without authentication,

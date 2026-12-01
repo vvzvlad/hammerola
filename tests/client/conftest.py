@@ -3,12 +3,10 @@
 Three things are taken away from every test here, and all of them would
 otherwise make a run depend on the machine it is on.
 
-The first is `EDIT_TOKEN`. `tests/conftest.py` puts one in the environment at
-import time so `src.settings` can be constructed — and the CLIENT reads a
-variable of the same name, for the same hub, meaning something else: the token
-the harness's hub actually checks is `harness.TOKEN`. A client test that
-inherited the settings one would push with the wrong secret and get a 403 that
-has nothing to do with what it was testing.
+The first is `EDIT_TOKEN`, the variable the CLIENT reads its personal token from:
+a value left in the developer's environment would be pushed to the harness's hub
+instead of `harness.TOKEN` and get a 403 that has nothing to do with what the
+test was testing.
 
 The second is `~/.config/hammerola/env`. It is a real file on a machine that
 publishes models, so a suite that read it could pass because the developer is

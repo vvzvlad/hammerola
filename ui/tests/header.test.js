@@ -479,7 +479,7 @@ describe('the Share window', () => {
     builds: {
       has_dev: true, latest: REV,
       builds: [{ commit: REV, built: '2026-08-27T18:20:00Z' }],
-      ...(keys ? { files_keys: keys } : {}),
+      ...(keys ? { share_keys: keys } : {}),
     },
   })
   const row = (c, key, h = headerOn(c)) => h.view().revRows.find((r) => r.key === key)

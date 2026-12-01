@@ -15,14 +15,14 @@ import threading
 # Provide the required credential BEFORE any test module imports src.settings
 # (Settings() is instantiated at import time and would otherwise fail). CI arrives at the same
 # state by a different route, and `setdefault` is what makes the two compose: the test step in
-# both workflows passes `-e EDIT_TOKEN=...` on the `docker run` that starts the suite's
+# both workflows passes `-e HUB_ADMIN=...` on the `docker run` that starts the suite's
 # container, inside the step's `run:` body — so the variable is already in the environment
 # before pytest is invoked and this line leaves CI's value alone. It is NOT injected through a
 # workflow `env:` block: those carry the container names, NODE_IMAGE and the smoke gate's
 # SMOKE_* variables, none of which the suite reads.
 #
-# One line, because there is one secret for the whole system.
-os.environ.setdefault("EDIT_TOKEN", "test-token")
+# One line: the admin's login is the only variable a hub cannot start without.
+os.environ.setdefault("HUB_ADMIN", "owner")
 
 import pytest  # noqa: E402  (must come after the env assignment above)
 

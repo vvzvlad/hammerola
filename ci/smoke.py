@@ -31,9 +31,10 @@ carries the code, starts on its own and is packaged as this repo says.
       push) resolves from /app as the `app` account and its rlimits really go on. The suite
       runs it on a checkout and strips ceilings the workstation refuses
       (`tests/buildproc/probes.py`), so it cannot answer this.
-* (j) the git server answers in the image — 200 with the token, 403 without — and the two
-      hooks git runs for a push (the one that decides it, the one that follows it) are there
-      and executable. The suite runs its own git and takes the
+* (j) the git server answers in the image — 401 with a Basic challenge without credentials,
+      200 with a personal token in the hub's header and with it as the password of Basic — and
+      the two hooks git runs for a push (the one that decides it, the one that follows it) are
+      there and executable. The suite runs its own git and takes the
       hook from the checkout, so it sees neither git nor the hook missing from the image.
 * (k) `Hub().compress` (src/cadbuild/publish.py) runs Node.js and gltf-transform from the image
       behind the build wrapper, under the image's own ceilings, and hands back a GLB declaring
@@ -61,6 +62,7 @@ name.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -124,7 +126,7 @@ GUARD_FRAGMENT = "Missing required variable(s)"
 # With a single entry, check (b) cannot prove the guard names every missing key, not just the
 # first; tests/test_config_errors.py covers that. A second entry here restores it, and the
 # declared count follows automatically.
-REQUIRED_VARIABLES = ["EDIT_TOKEN"]
+REQUIRED_VARIABLES = ["HUB_ADMIN"]
 
 # Paths that must NOT be inside the image. .dockerignore excludes them; the Dockerfile also
 # copies files one by one, so this is defence in depth against a widened COPY.
@@ -621,9 +623,12 @@ report("force", "; ".join(problems) if problems else None)
 """
 
 # --- check (j): the git server -------------------------------------------------------------
-# One project's ref advertisement asked of the hub in the `-cmd` container twice, with the token
-# and without, and the hook git runs for a push looked at on disk, as the `app` account git runs
-# as. The pid is made up: the first git request for a project creates its empty repository.
+# One project's ref advertisement asked of the hub in the `-cmd` container three times — with no
+# credentials, with a personal token in the hub's header and with it as the password of Basic —
+# and the hook git runs for a push looked at on disk, as the `app` account git runs as. The
+# token is made on the spot: the one-time password the startup log holds comes in with a new
+# password, and the session that gives asks for the personal token. The pid is made up: the
+# first git request of the admin's for a project creates its empty repository.
 GIT_MARK = "git-route"
 GIT_URL = "/git/smoke-git.git/info/refs?service=git-upload-pack"
 GIT_ADVERTISEMENT = "application/x-git-upload-pack-advertisement"
@@ -632,8 +637,12 @@ GIT_POST_HOOK = APP_DIR + "/githooks/post-receive"
 # The header the hub reads its token from (`TOKEN_HEADER` in src/app.py).
 TOKEN_HEADER = "X-Hammerola-Token"
 GIT_TARGETS = (
-    ("token", "GET {} with the token answers 200 and {}".format(GIT_URL, GIT_ADVERTISEMENT)),
-    ("no-token", "...and without the token answers 403"),
+    ("challenge", "GET {} with no credentials answers 401 and WWW-Authenticate: Basic".format(
+        GIT_URL)),
+    ("token", "...with a personal token in {} answers 200 and {}".format(
+        TOKEN_HEADER, GIT_ADVERTISEMENT)),
+    ("basic", "...with it as the password of Authorization: Basic answers 200 and {}".format(
+        GIT_ADVERTISEMENT)),
     ("hook", "{} is in the image and executable by the `{}` account".format(GIT_HOOK, APP_USER)),
     ("post-hook", "{} is in the image and executable by the `{}` account".format(
         GIT_POST_HOOK, APP_USER)),
@@ -642,6 +651,7 @@ GIT_TARGETS = (
 # Run by the image's own interpreter, as `app`, in the `-cmd` container; stdlib only, with the
 # marked-line output of checks (h) and (i). No retry: check (h) has already waited for the hub.
 GIT_PROBE_SOURCE = r"""
+import base64
 import json
 import os
 import sys
@@ -662,36 +672,72 @@ def report(key, reason):
         print("{} bad {} {}".format(request["mark"], key, one_line(reason) or "(no detail)"))
 
 
-# (status, content type) of one ask, or (None, reason) when the hub did not answer.
-def ask(headers):
+# (status, headers, body) of one call, or (None, None, reason) when the hub did not answer.
+def call(method, path, headers=None, body=None):
+    headers = dict(headers or {})
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
     try:
         with urllib.request.urlopen(
-                urllib.request.Request(request["origin"] + request["url"], headers=headers),
+                urllib.request.Request(request["origin"] + path, data=data, method=method,
+                                       headers=headers),
                 timeout=request["read"]) as reply:
-            return reply.status, reply.headers.get("Content-Type")
+            return reply.status, reply.headers, reply.read()
     except urllib.error.HTTPError as error:
-        return error.code, error.headers.get("Content-Type")
+        return error.code, error.headers, error.read()
     except Exception as error:
-        return None, "no answer: {}: {}".format(type(error).__name__, error)
+        return None, None, "no answer: {}: {}".format(type(error).__name__, error)
 
 
-status, detail = ask({request["header"]: request["token"]})
+# The personal token of the admin, or (None, why). The one-time password is used up by the
+# first call, which is the one that sets the password.
+def personal_token():
+    if not request["otp"]:
+        return None, "the startup log holds no one-time password line for the admin"
+    status, _headers, body = call("POST", "/api/v1/login", body={
+        "login": request["admin"], "password": request["otp"], "new": request["password"]})
+    if status != 200:
+        return None, "POST /api/v1/login answered {}: {}".format(status, one_line(body))
+    session = json.loads(body)["token"]
+    status, _headers, body = call("POST", "/api/v1/me/token", {request["header"]: session}, {})
+    if status != 200:
+        return None, "POST /api/v1/me/token answered {}: {}".format(status, one_line(body))
+    return json.loads(body)["token"], None
+
+
+def advertised(key, status, headers, body):
+    if status is None:
+        report(key, body)
+    elif status != 200:
+        report(key, "the hub answered {}: {}".format(status, one_line(body)))
+    elif headers.get("Content-Type") != request["type"]:
+        report(key, "the hub answered 200 with Content-Type {}".format(
+            headers.get("Content-Type")))
+    else:
+        report(key, None)
+
+
+status, headers, body = call("GET", request["url"])
 if status is None:
-    report("token", detail)
-elif status != 200:
-    report("token", "the hub answered {}".format(status))
-elif detail != request["type"]:
-    report("token", "the hub answered 200 with Content-Type {}".format(detail))
+    report("challenge", body)
+elif status != 401:
+    report("challenge", "the hub answered {}".format(status))
+elif not (headers.get("WWW-Authenticate") or "").startswith("Basic"):
+    report("challenge", "the hub answered 401 without a Basic challenge")
 else:
-    report("token", None)
+    report("challenge", None)
 
-status, detail = ask({})
-if status is None:
-    report("no-token", detail)
-elif status != 403:
-    report("no-token", "the hub answered {}".format(status))
+token, problem = personal_token()
+if token is None:
+    report("token", problem)
+    report("basic", problem)
 else:
-    report("no-token", None)
+    advertised("token", *call("GET", request["url"], {request["header"]: token}))
+    basic = base64.b64encode("{}:{}".format(request["admin"], token).encode("utf-8"))
+    advertised("basic", *call("GET", request["url"],
+                              {"Authorization": "Basic " + basic.decode("ascii")}))
 
 if not os.path.isfile(request["hook"]):
     report("hook", "there is no such file")
@@ -815,13 +861,19 @@ EXPECTED_TARGETS = (
     ("(k) GLB compressor", len(COMPRESS_TARGETS)),
 )
 
-# The environment the probe and real-command containers run with. The value is invented and
-# reaches nothing, so the gate runs on pull requests too; EDIT_TOKEN is only compared for
-# equality, so any non-empty string starts the image. Check (j) presents it.
-SMOKE_TOKEN = "fake-smoke-token-not-real-0123456789abc"
+# The environment the probe and real-command containers run with. The login is invented and
+# reaches nothing, so the gate runs on pull requests too; the hub makes the account at its
+# first start and prints a one-time password for it, which check (j) comes in with.
+SMOKE_ADMIN = "smoke"
 SMOKE_ENV = [
-    "EDIT_TOKEN=" + SMOKE_TOKEN,
+    "HUB_ADMIN=" + SMOKE_ADMIN,
 ]
+# The line the hub prints to stderr for that account (`announce_one_time_password`), up to
+# the password, and what reads the password out of it.
+OTP_MARKER = "one-time password for {}:".format(SMOKE_ADMIN)
+OTP_PATTERN = re.compile(re.escape(OTP_MARKER) + r" (\w+)")
+# The password check (j) sets in its place: 8 characters is the least the hub takes.
+SMOKE_PASSWORD = "smoke-password"
 
 # The command the probe container runs instead of the image's own. It still goes through
 # ENTRYPOINT (docker only replaces CMD), so PID 1 is `gosu app sleep 900`, which is what check
@@ -836,8 +888,9 @@ IDLE_COMMAND = ["sleep", "900"]
 STARTUP_MARKER = "Starting hammerola"
 # The markers check (e) waits for, in the order main.py emits them. The poll waits for the
 # whole list, so a second marker is not judged against a log snapshot taken right after the
-# first line.
-STARTUP_MARKERS = (STARTUP_MARKER,)
+# first line. The second is written inside `create_server`, after `Starting hammerola`, and is
+# why the poll cannot stop at the first: check (j) reads the password out of the same log.
+STARTUP_MARKERS = (STARTUP_MARKER, OTP_MARKER)
 
 # Bounds. Every docker call gets one: a hung gate holds a shared runner until the step timeout
 # kills it, and a killed step never runs its own cleanup. The numbers are generous against the
@@ -1353,12 +1406,14 @@ def check_required_paths(name, blocked=None):
 
 def check_startup(image, name):
     """(e) The image's OWN command starts and gets through its own startup.
+    -> `(rows, logs)`: the log it read, which check (j) takes the one-time password from.
 
     Healthy is either: reached the marker and still running (this service, which serves
     forever), or reached the marker and exited 0 (a one-shot command that did its job). A
     non-zero exit or no marker at all is unhealthy.
     """
-    marker_target = "the image's own command logs {!r}".format(STARTUP_MARKER)
+    marker_target = "the image's own command logs {}".format(
+        " and ".join(repr(marker) for marker in STARTUP_MARKERS))
     state_target = "...and the container then either keeps running or exits 0"
     targets = (marker_target, state_target)
 
@@ -1370,11 +1425,11 @@ def check_startup(image, name):
         ["run", "-d", "--name", name] + memory_flags(CMD_MEMORY)
         + environment_flags() + [image], START_TIMEOUT)
     if status is None:
-        return [(target, "not attempted: " + output) for target in targets]
+        return [(target, "not attempted: " + output) for target in targets], ""
     if status != 0:
         reason = "the container could not be started (docker run exited {}):\n{}".format(
             status, excerpt(output))
-        return [(target, reason) for target in targets]
+        return [(target, reason) for target in targets], ""
 
     rows = []
     deadline = time.time() + STARTUP_BUDGET
@@ -1420,33 +1475,33 @@ def check_startup(image, name):
         ["inspect", "--format", "{{json .State}}", name], INSPECT_TIMEOUT)
     if state_status is None:
         rows.append((state_target, "not attempted: " + state_output))
-        return rows
+        return rows, logs
     if state_status != 0:
         rows.append((state_target, (
             "the container's state could not be read (docker inspect exited {}):\n{}".format(
                 state_status, excerpt(state_output)))))
-        return rows
+        return rows, logs
     try:
         state = json.loads(state_output)
     except ValueError as error:
         rows.append((state_target, (
             "docker inspect returned something that is not JSON ({}): {}".format(
                 describe(error), excerpt(state_output)))))
-        return rows
+        return rows, logs
 
     if state.get("Running"):
         rows.append(("{} (still running)".format(state_target), None))
-        return rows
+        return rows, logs
     exit_code = state.get("ExitCode")
     if exit_code == 0:
         rows.append(("{} (exited 0)".format(state_target), None))
-        return rows
+        return rows, logs
     rows.append((state_target, (
         "it exited {}. Status {!r}, error {!r}. Whatever it logged above, the process fell "
         "over rather than finishing — production restarts it and it falls over again. "
         "Log:\n{}".format(
             exit_code, state.get("Status"), state.get("Error") or "", excerpt(logs) or "(empty)"))))
-    return rows
+    return rows, logs
 
 
 def cad_import_statement(module, symbol):
@@ -1754,8 +1809,11 @@ def check_build_ceilings(name, blocked=None):
     return rows
 
 
-def check_git_server(name):
+def check_git_server(name, startup_logs):
     """(j) The git server answers in the image, and the hooks that decide and follow a push are in it.
+
+    `startup_logs` is what check (e) read: the admin's one-time password is in it, and the probe
+    comes in with that to get the personal token it then presents two ways.
 
     Asked of the `-cmd` container, so the hub that answers is the program production runs. Two
     faults of the IMAGE show only here: `git` dropped from the Dockerfile's apt list, after which
@@ -1773,7 +1831,9 @@ def check_git_server(name):
         "url": GIT_URL,
         "read": START_READ,
         "header": TOKEN_HEADER,
-        "token": SMOKE_TOKEN,
+        "admin": SMOKE_ADMIN,
+        "otp": (OTP_PATTERN.search(startup_logs) or [None, None])[1],
+        "password": SMOKE_PASSWORD,
         "type": GIT_ADVERTISEMENT,
         "hook": GIT_HOOK,
         "post_hook": GIT_POST_HOOK,
@@ -1812,7 +1872,7 @@ def check_git_server(name):
         else:
             rows.append((target, (
                 "{}.\n"
-                "  Every project's repository is served by `git http-backend` behind the token; "
+                "  Every project's repository is served by `git http-backend` behind a role; "
                 "an image without `git` answers no git request at all, and the suite cannot see "
                 "that, because it runs the test image's own git".format(seen[key]))))
     return rows
@@ -1906,7 +1966,7 @@ def main():
         privileges_rows = check_privileges_dropped(probe_name, blocked=blocked)
         excluded_rows = check_excluded_paths(probe_name, blocked=blocked)
 
-        startup_rows = check_startup(image, cmd_name)
+        startup_rows, startup_logs = check_startup(image, cmd_name)
 
         # The calls below run in EXPECTED_TARGETS order, which the positional pairing depends
         # on. They exec into the probe container, so they sit inside this `finally`.
@@ -1920,7 +1980,7 @@ def main():
         build_rows = check_build_ceilings(probe_name, blocked=blocked)
 
         # Into the `-cmd` container, like (h).
-        git_rows = check_git_server(cmd_name)
+        git_rows = check_git_server(cmd_name, startup_logs)
 
         # The last exec into the probe container, so its `sleep` must outlast this call (see
         # IDLE_COMMAND).

@@ -568,7 +568,7 @@ def test_the_log_of_a_job_that_has_not_spoken_yet_is_empty_not_missing(gated_hub
 
 
 # -- who may look ------------------------------------------------------------
-def test_both_job_endpoints_need_the_edit_token(hub):
+def test_both_job_endpoints_need_an_account(hub):
     job_id = hub.publish_async("proj1", "abc123", good_build()).json()["job"]
     hub.await_job(job_id)
 
@@ -576,9 +576,9 @@ def test_both_job_endpoints_need_the_edit_token(hub):
         assert hub.get(path).status_code == 403, path
         assert hub.get(path, headers={"X-Hammerola-Token": "nope"}
                        ).status_code == 403, path
-        # A near miss, because equality is the whole check: one secret for the
-        # system means the only wrong token is a wrong string, and a prefix of
-        # the right one is the string a timing attack would be building.
+        # A near miss, because equality is the whole check: the only wrong
+        # token is a wrong string, and a prefix of the right one is the string
+        # a timing attack would be building.
         assert hub.get(path, headers={"X-Hammerola-Token": TOKEN[:-1]}
                        ).status_code == 403, path
         assert hub.get(path, headers={"X-Hammerola-Token": TOKEN}
@@ -603,12 +603,12 @@ def test_the_token_is_read_from_its_own_header_and_never_from_Authorization(
 
 
 def test_a_refused_token_is_403_with_no_challenge_at_either_door(hub):
-    """401 is left to a password proxy in front of the hub.
+    """Outside /git/, 401 is left to a password proxy in front of the hub.
 
     A browser that gets a 401 without the proxy's Basic challenge drops the
     credentials it holds for that proxy and asks for them again, so a stale
     token in the interface would cost the reader the proxy's login. Two of the
-    doors here: `_require_token`, and the pre-receive hook's route, which checks
+    doors here: `_require`, and the pre-receive hook's route, which checks
     a secret of its own before the body; a build's closed file is the third, in
     tests/test_serving.py.
     """

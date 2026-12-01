@@ -43,13 +43,14 @@ function write(key, value) {
 
 // -- the token --------------------------------------------------------------
 // What separates the customer from the viewer (brief, "Что разделяет заказчика
-// и зрителя"). The person types it in; having it opens edits and comments, not
-// having it leaves the interface to look with.
+// и зрителя"). It is what the hub knows the reader by: a browser sign-in made
+// on the front page (`POST /api/v1/login`) or a personal token pasted into the
+// build page's popover, the same value `hammerola login` stores on a laptop.
+// Having it opens what the account has a role for, not having it leaves the
+// interface to look with.
 //
-// One key for the whole site: the hub has a single `EDIT_TOKEN`, the same value
-// `hammerola login` stores on a laptop, and the front page (`/`) names no
-// project. It is a key, not an account: not tied to a person, revoked by
-// changing it on the hub, removable here in one click.
+// One key for the whole site: the front page (`/`) names no project, and an
+// account is the hub's, not a project's. Removable here in one click.
 //
 // Verification is not done here and could not be: the only thing that can say
 // whether a token is good is the hub. The front page writes this key only after

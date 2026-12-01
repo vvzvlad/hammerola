@@ -5,7 +5,8 @@ Everything else in this package fences in the build; this runs in the hub.
 
 The hole: `runner.child_environment` passes the build no token, but the build
 runs under the same uid as the hub (`app`) in the same pid namespace, and the
-hub's environment holds EDIT_TOKEN (delivered by compose `environment:`).
+hub's environment holds MIRROR_CREDENTIALS and the `BUILD_ENV_` keys (delivered by compose
+`environment:`).
 `/proc/<pid>/environ` is readable under `PTRACE_MODE_READ_FSCREDS`, which
 same-uid satisfies; Yama's `ptrace_scope=1` restricts only
 `PTRACE_MODE_ATTACH`. So a model could `open("/proc/<pid>/environ")`.

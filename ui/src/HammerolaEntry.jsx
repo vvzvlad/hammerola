@@ -19,23 +19,26 @@
  *                 each `/` one level down (`folderOf`). The list draws a folder
  *                 as one card of the projects in it and below it, and the
  *                 address names the folder open (`?folder=`, address.js).
- *   login      -> the same `EDIT_TOKEN` and storage functions as the build page
- *                 (store.js); the field says that name because it is what
- *                 `hammerola login` asks for.
- *   onSubmit   -> answered by fetching the list with the token: the list IS what
+ *   login      -> a login and a password, answered by `POST /api/v1/login` with a
+ *                 browser sign-in, which is kept as the build page's token
+ *                 (store.js) and is what the list is fetched with. A one-time
+ *                 password asks for the new one in the same form, and a link
+ *                 `/#login=..&otp=..` fills the form in (`parseLoginLink`).
+ *   onSubmit   -> answered by fetching the list with that token: the list IS what
  *                 the token opens, so there is no separate check call.
+ *   account    -> the header's menu (`AccountMenu`): the personal token that
+ *                 `hammerola login` asks for, a new password, sign out.
  *
- * No token, no list: unlike a build, this page enumerates the whole hub, so
- * there is no view-only state. `/index.json` answers 403 without the token
+ * No account, no list: unlike a build, this page enumerates the whole hub, so
+ * there is no view-only state. `/index.json` answers 403 without an account
  * (src/app.py, `_serve_index_json`); this component only makes the refusal
  * legible.
  *
  * Both screens carry a block of lines to hand to an agent (`agentBrief`, the
- * client's path from `/start` in src/onboarding.py). The door's copy says where
- * the token comes from and is drawn only on an empty hub; the list's copy
- * carries the token and
- * is drawn on every hub. Every failure of the `/start` fetch is silence
- * (`loadStart` in hub.js).
+ * client's path from `/start` in src/onboarding.py). The door's copy is drawn
+ * only on an empty hub; the list's on every hub. Neither carries a token: the
+ * last line says where to find the personal one. Every failure of the `/start`
+ * fetch is silence (`loadStart` in hub.js).
  *
  * A card is an `<a>` so middle-click, copy-link and the status bar work;
  * `hub.projectUrl` decides where it points.
@@ -50,8 +53,9 @@ import React from 'react';
 import { brandName, branded } from './brand.js';
 import { format, navigate, parse, respell, subscribe, unsubscribe } from './address.js';
 import {
-  deleteProject, hubOrigin, loadIndex, loadStart, projectCard, projectUrl,
-  stamp, Unauthorized,
+  AccountRefused, changePassword, deleteProject, hubOrigin, issuePersonalToken,
+  loadIndex, loadMe, loadStart, projectCard, projectUrl, signIn, stamp,
+  Unauthorized,
 } from './hub.js';
 import {
   ACCENT_MONO, BADGE_SANS, BODY_MONO, BODY_SANS, CARD, DANGER, DIALOG_BTN,
@@ -322,24 +326,42 @@ const DESCRIPTION = '3D models built from code. Every link is pinned to a revisi
  * deployment (`test_the_skill_names_no_deployment`) — and it stands alone
  * because it is the argument to `hammerola login`.
  *
- * The last line is the token when `token` is passed (the list, which holds an
- * accepted token; the block is then a credential, which the list says beside its
- * button) and otherwise says where the token comes from (the door) — which is
- * what `login` asks for. One function keeps the four shared lines in one place.
+ * The last line says where the token is, and never carries it: it is the
+ * personal one from the account menu, which `login` asks for. One function
+ * keeps the lines of both screens in one place.
  *
  * Everything addressable is built from the caller's `origin` (`hubOrigin`) and
  * the manifest's path for the client; nothing here names a host.
  */
-export function agentBrief({ origin, client, token }) {
+export function agentBrief({ origin, client }) {
   return [
     `Hub: ${origin}`,
     `Install: mkdir -p ~/.local/bin && curl -fsSL ${origin}${client} `
       + '-o ~/.local/bin/hammerola && chmod +x ~/.local/bin/hammerola',
     `Then: hammerola login ${origin}`,
     'Read the skill, and follow it.',
-    // `Token:` with nothing after it would read as a hub without a secret.
-    token ? `Token: ${token}` : 'Ask the owner of this instance for the token.',
+    'Token: your personal token (account menu → Personal token)',
   ];
+}
+
+/**
+ * What a link `/#login=<login>&otp=<password>` carries, or null. Each value is
+ * decoded on its own with `decodeURIComponent`: `URLSearchParams` would turn a
+ * `+` of a login into a space. The browser sends no fragment to the hub, so the
+ * password is in neither its log nor a proxy's.
+ */
+export function parseLoginLink(hash) {
+  const found = {};
+  String(hash || '').replace(/^#/, '').split('&').forEach((pair) => {
+    const at = pair.indexOf('=');
+    if (at < 0) return;
+    try {
+      found[pair.slice(0, at)] = decodeURIComponent(pair.slice(at + 1));
+    } catch (error) {
+      // A value that is not percent-encoded text is no value.
+    }
+  });
+  return found.login && found.otp ? { login: found.login, otp: found.otp } : null;
 }
 
 /**
@@ -388,13 +410,32 @@ export class HammerolaLogin extends React.Component {
     animate: true,
     busy: false,
     error: '',
+    // The hub took the password as a one-time one and wants its own: the form
+    // grows the two fields for it. `initialLogin` and `initialPassword` are what
+    // a one-time link carried.
+    setPassword: false,
+    initialLogin: '',
+    initialPassword: '',
     // `{origin, skill, client, empty}` once the hub answered its manifest, null
     // until then or if it could not be asked. The block is drawn only where
     // `empty` is true.
     start: null,
   };
 
-  state = { token: '', hover: false, focus: false, copied: '' };
+  constructor(props) {
+    super(props);
+    this.state = {
+      login: props.initialLogin,
+      password: props.initialPassword,
+      fresh: '',
+      repeat: '',
+      mismatch: false,
+      missing: false,
+      hover: false,
+      focus: '',
+      copied: '',
+    };
+  }
 
   /**
    * A clipboard verdict is about the text that was copied, so it is cleared when
@@ -408,8 +449,46 @@ export class HammerolaLogin extends React.Component {
 
   submit = () => {
     if (this.props.busy) return;
-    if (this.props.onSubmit) this.props.onSubmit(this.state.token);
+    const { login, password, fresh, repeat } = this.state;
+    if (this.props.setPassword && !fresh && !repeat) {
+      this.setState({ missing: true, mismatch: false });
+      return;
+    }
+    if (this.props.setPassword && fresh !== repeat) {
+      this.setState({ mismatch: true, missing: false });
+      return;
+    }
+    this.setState({ mismatch: false, missing: false });
+    if (this.props.onSubmit) {
+      this.props.onSubmit({
+        login, password, newPassword: this.props.setPassword ? fresh : '',
+      });
+    }
   };
+
+  /** One field of the form: recessed at rest, risen on focus, red once refused. */
+  field(name, placeholder, { type = 'password', mono = true, autoComplete = 'off' } = {}) {
+    const { error } = this.props;
+    const focused = this.state.focus === name;
+    return (
+      <input
+        key={name}
+        type={type}
+        placeholder={placeholder}
+        value={this.state[name]}
+        autoComplete={autoComplete}
+        spellCheck="false"
+        onChange={(e) => this.setState({ [name]: e.target.value })}
+        onFocus={() => this.setState({ focus: name })}
+        onBlur={() => this.setState({ focus: '' })}
+        onKeyDown={(e) => { if (e.key === 'Enter') this.submit(); }}
+        style={css(`width:100%;box-sizing:border-box;height:38px;padding:0 12px;border-radius:6px;font:500 13px ${mono ? MONO : SANS};color:var(--text);outline:none;`
+          + (error ? DANGER
+            : focused ? 'border:1px solid var(--accent-line);background:var(--card-bg)'
+              : SUNKEN))}
+      />
+    );
+  }
 
   /**
    * The whole block into the clipboard, in one piece, from the same `agentBrief`
@@ -459,7 +538,10 @@ export class HammerolaLogin extends React.Component {
   }
 
   render() {
-    const { description, animate, busy, error, start } = this.props;
+    const { description, animate, busy, start, setPassword } = this.props;
+    const error = this.props.error
+      || (this.state.missing ? 'Enter the new password.' : '')
+      || (this.state.mismatch ? 'The two new passwords differ.' : '');
     const title = brandName();
     const s = this.state;
     return (
@@ -493,20 +575,10 @@ export class HammerolaLogin extends React.Component {
                 tint; in the dark one the same two tokens are what keeps a field
                 from being a hole in the card. The error state paints the palette's
                 own red tint rather than a third neutral. */}
-            <input
-              type="password"
-              placeholder="EDIT_TOKEN"
-              value={s.token}
-              autoComplete="off"
-              onChange={(e) => this.setState({ token: e.target.value })}
-              onFocus={() => this.setState({ focus: true })}
-              onBlur={() => this.setState({ focus: false })}
-              onKeyDown={(e) => { if (e.key === 'Enter') this.submit(); }}
-              style={css(`width:100%;box-sizing:border-box;height:38px;padding:0 12px;border-radius:6px;font:500 13px ${MONO};color:var(--text);outline:none;`
-                + (error ? DANGER
-                  : s.focus ? 'border:1px solid var(--accent-line);background:var(--card-bg)'
-                    : SUNKEN))}
-            />
+            {this.field('login', 'Login', { type: 'text', autoComplete: 'username' })}
+            {this.field('password', setPassword ? 'One-time password' : 'Password')}
+            {setPassword && this.field('fresh', 'New password')}
+            {setPassword && this.field('repeat', 'Repeat')}
             <div style={css(error ? `font:400 11px ${SANS};color:var(--danger);margin-top:-4px` : HIDDEN)}>
               {error}
             </div>
@@ -529,12 +601,13 @@ export class HammerolaLogin extends React.Component {
                   + 'animation:hmr_spin .9s linear infinite')}
                 />
               )}
-              {busy ? 'Checking…' : 'Sign in'}
+              {busy ? 'Checking…' : (setPassword ? 'Set password and sign in' : 'Sign in')}
             </div>
             <div style={css(`font:400 11px/1.6 ${SANS};color:var(--text-muted);text-align:center`)}>
-              The same token <span style={css(`font:500 11px ${MONO}`)}>hammerola login</span> asks
-              for. Kept in this browser only. A build somebody linked you to
-              opens without it; the list of what is here does not.
+              {setPassword
+                ? 'This password works once: choose your own, at least 8 characters.'
+                : 'Kept in this browser only. A build somebody linked you to '
+                  + 'opens without it; the list of what is here does not.'}
             </div>
           </div>
 
@@ -961,9 +1034,9 @@ export class HammerolaProjects extends React.Component {
     // until then. `empty` is the door's condition and is not read here: this
     // page draws its block wherever the paths arrived.
     start: null,
-    // The token this browser got in with: the footer's block prints it, and it
-    // decides whether a card carries a delete control (`remover`). It is never
-    // sent from here; the page above makes the request (`onDelete`).
+    // The token this browser got in with: the account menu asks the hub with
+    // it, and it decides whether a card carries a delete control (`remover`).
+    // The list is never fetched from here; the page above does (`onDelete`).
     token: '',
     // Remove one project, whole. Returns a promise that resolves once the hub
     // has done it and rejects with the sentence to show (see `remove`). Null
@@ -1235,10 +1308,10 @@ export class HammerolaProjects extends React.Component {
 
   /**
    * The block's text, from the one call the box and the button both read, so
-   * what is copied matches what is shown: the page's `start` plus this token.
+   * what is copied matches what is shown.
    */
   brief() {
-    return agentBrief({ ...this.props.start, token: this.props.token });
+    return agentBrief(this.props.start);
   }
 
   copy = () => {
@@ -1250,8 +1323,8 @@ export class HammerolaProjects extends React.Component {
 
   /**
    * The block in the footer, on every hub whose paths came back: the reader is
-   * the owner starting the next project. Its last line is the token, which is
-   * why the sentence under the heading calls it a credential.
+   * the owner starting the next project. Its last line sends the agent to the
+   * personal token, which the block does not carry.
    *
    * No `componentDidUpdate` clearing the verdict, unlike the door: `start`
    * arrives once and before the block exists, and losing the token takes the
@@ -1275,7 +1348,7 @@ export class HammerolaProjects extends React.Component {
           </div>
         </div>
         <div style={css(BODY_SANS)}>
-          It carries this hub&apos;s token: whatever you paste it into is holding a credential.
+          The agent asks you for your personal token: it is in the account menu above.
         </div>
         <div style={css(NOTE_BOX + SUNKEN + ';' + STACK)}>
           {this.brief().map((line) => (
@@ -1340,18 +1413,7 @@ export class HammerolaProjects extends React.Component {
           </span>
           {/* Being here is being signed in, so this is the header's only
               control. */}
-          <div
-            onClick={this.props.onSignOut}
-            style={css('display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:6px;cursor:pointer;'
-              + `font:600 11.5px ${SANS};border:1px solid var(--line);`
-              + ON_CARD)}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <rect x="2.5" y="7" width="11" height="7" rx="1.5" />
-              <path d="M5 7V4.8a3 3 0 0 1 6 0V7" />
-            </svg>
-            Sign out
-          </div>
+          <AccountMenu token={this.props.token} onSignOut={this.props.onSignOut} />
         </div>
 
         <div style={css('width:100%;max-width:1180px;margin:0 auto;padding:24px 20px 48px;box-sizing:border-box')}>
@@ -1404,7 +1466,219 @@ export class HammerolaProjects extends React.Component {
 }
 
 /* ───────────────────────────────────────────────────────────────────────────
-   The page: which of the two screens, and the one secret between them
+   The account menu: who this is, the personal token, the password, sign out
+   ────────────────────────────────────────────────────────────────────────── */
+
+const MENU_BTN = 'display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:6px;cursor:pointer;'
+  + `font:600 11.5px ${SANS};border:1px solid var(--line);` + ON_CARD;
+
+/** What the menu says when the hub refused a change or could not be reached. */
+const menuTrouble = (error) => (error instanceof AccountRefused
+  ? error.message
+  : 'Could not reach the hub. Try again in a moment.');
+
+/**
+ * The header's one control. Closed it is the account's login; open it is a
+ * card with `Personal token`, `Change password` and `Sign out`.
+ *
+ * The personal token is shown WHENEVER it is asked for, from `GET /api/v1/me`:
+ * the hub keeps it as it is for this (SPEC 7.5). A new one replaces the old,
+ * which stops working, so that is asked twice.
+ */
+export class AccountMenu extends React.Component {
+  static defaultProps = { token: '', onSignOut: null };
+
+  state = {
+    open: false,
+    me: null,
+    // '' (the rows), 'token' or 'password'.
+    panel: '',
+    // The confirmation of `Issue a new one`.
+    confirm: false,
+    busy: false,
+    failed: '',
+    done: '',
+    copied: '',
+    current: '',
+    fresh: '',
+    repeat: '',
+  };
+
+  componentDidMount() {
+    this.load();
+  }
+
+  /** The login and the token, asked when the menu is drawn the first time and after a change. */
+  load = () => loadMe(this.props.token).then(
+    (me) => this.setState({ me }),
+    (error) => console.warn('me', error),
+  );
+
+  toggle = () => this.setState((s) => ({
+    open: !s.open, panel: '', confirm: false, failed: '', done: '', copied: '',
+  }));
+
+  show = (panel) => this.setState({
+    panel: this.state.panel === panel ? '' : panel,
+    confirm: false, failed: '', done: '', copied: '', current: '', fresh: '', repeat: '',
+  });
+
+  copy = () => {
+    const token = this.state.me && this.state.me.token;
+    if (!token) return Promise.resolve();
+    return copyLines([token]).then((copied) => this.setState({ copied }));
+  };
+
+  /** A first token, or a new one once the old one's loss was agreed to. */
+  issue = () => {
+    if (this.state.busy) return Promise.resolve();
+    this.setState({ busy: true, failed: '' });
+    return issuePersonalToken(this.props.token).then(
+      ({ token }) => this.setState((s) => ({
+        busy: false, confirm: false, copied: '', me: { ...s.me, token },
+      })),
+      (error) => this.setState({ busy: false, failed: menuTrouble(error) }),
+    );
+  };
+
+  save = () => {
+    const { current, fresh, repeat, busy } = this.state;
+    if (busy) return Promise.resolve();
+    if (fresh !== repeat) {
+      this.setState({ failed: 'The two new passwords differ.' });
+      return Promise.resolve();
+    }
+    this.setState({ busy: true, failed: '', done: '' });
+    return changePassword(this.props.token, current, fresh).then(
+      () => this.setState({
+        busy: false, done: 'Password changed.', current: '', fresh: '', repeat: '',
+      }),
+      (error) => this.setState({ busy: false, failed: menuTrouble(error) }),
+    );
+  };
+
+  row(label, onClick, active = false) {
+    return (
+      <div
+        key={label}
+        onClick={onClick}
+        style={css(`padding:7px 10px;border-radius:5px;cursor:pointer;font:600 12px ${SANS};`
+          + (active ? 'background:var(--hover-bg);' : '') + 'color:var(--text)')}
+      >
+        {label}
+      </div>
+    );
+  }
+
+  input(name, placeholder) {
+    return (
+      <input
+        key={name}
+        type="password"
+        placeholder={placeholder}
+        value={this.state[name]}
+        autoComplete="off"
+        onChange={(e) => this.setState({ [name]: e.target.value })}
+        onKeyDown={(e) => { if (e.key === 'Enter') this.save(); }}
+        style={css(`width:100%;box-sizing:border-box;height:32px;padding:0 10px;border-radius:6px;font:500 12px ${MONO};color:var(--text);outline:none;${SUNKEN}`)}
+      />
+    );
+  }
+
+  drawToken() {
+    const { me, confirm, busy, copied } = this.state;
+    const token = me && me.token;
+    if (!token) {
+      return (
+        <div style={css('display:flex;flex-direction:column;gap:8px;padding:6px 10px 8px')}>
+          <span style={css(BODY_SANS)}>No personal token yet.</span>
+          <div onClick={this.issue} style={css(PILL + BADGE_SANS + ON_CARD)}>
+            {busy ? 'Issuing…' : 'Issue token'}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div style={css('display:flex;flex-direction:column;gap:8px;padding:6px 10px 8px')}>
+        <span style={css(NOTE_BOX + SUNKEN + ';margin-top:0;' + BODY_MONO)}>{token}</span>
+        <div style={css(ROW)}>
+          <div onClick={this.copy} style={css(PILL + BADGE_SANS + ON_CARD)}>
+            {COPY_LABELS[copied] || 'Copy'}
+          </div>
+          <div onClick={() => this.setState({ confirm: true })} style={css(PILL + BADGE_SANS + ON_CARD)}>
+            Issue a new one
+          </div>
+        </div>
+        {confirm && (
+          <div style={css('display:flex;flex-direction:column;gap:8px')}>
+            <span style={css(BODY_SANS + ';color:var(--danger)')}>
+              Every machine using the old token has to run hammerola login again
+            </span>
+            <div style={css(ROW)}>
+              <div onClick={() => this.setState({ confirm: false })} style={css(PILL + BADGE_SANS + ON_CARD)}>
+                Cancel
+              </div>
+              <div onClick={this.issue} style={css(PILL + BADGE_SANS + DANGER + ';color:var(--danger)')}>
+                {busy ? 'Issuing…' : 'Issue'}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  drawPassword() {
+    return (
+      <div style={css('display:flex;flex-direction:column;gap:7px;padding:6px 10px 8px')}>
+        {this.input('current', 'Current password')}
+        {this.input('fresh', 'New password')}
+        {this.input('repeat', 'Repeat')}
+        <div onClick={this.save} style={css(PILL + BADGE_SANS + ON_CARD + ';align-self:flex-start')}>
+          {this.state.busy ? 'Saving…' : 'Save'}
+        </div>
+      </div>
+    );
+  }
+
+  render() {
+    const { open, me, panel, failed, done } = this.state;
+    return (
+      <div style={css('position:relative')}>
+        <div onClick={this.toggle} style={css(MENU_BTN)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <circle cx="8" cy="5.5" r="2.7" />
+            <path d="M2.8 14c.5-2.6 2.6-4 5.2-4s4.7 1.4 5.2 4" />
+          </svg>
+          {(me && me.login) || 'Account'}
+        </div>
+        {open && (
+          <div style={css(`position:absolute;right:0;top:36px;z-index:30;width:270px;box-sizing:border-box;${CARD}`
+            + 'box-shadow:0 10px 34px var(--shadow);padding:6px')}
+          >
+            {me && me.admin && (
+              <div style={css(`${FAINT_MONO};padding:4px 10px`)}>admin</div>
+            )}
+            {this.row('Personal token', () => this.show('token'), panel === 'token')}
+            {panel === 'token' && this.drawToken()}
+            {this.row('Change password', () => this.show('password'), panel === 'password')}
+            {panel === 'password' && this.drawPassword()}
+            {this.row('Sign out', this.props.onSignOut)}
+            <div style={css(failed ? `font:400 11px/1.5 ${SANS};color:var(--danger);padding:4px 10px` : HIDDEN)}>
+              {failed}
+            </div>
+            <div style={css(done ? `font:400 11px/1.5 ${SANS};color:var(--text-muted);padding:4px 10px` : HIDDEN)}>
+              {done}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   The page: which of the two screens, and the token between them
    ────────────────────────────────────────────────────────────────────────── */
 
 export default class HammerolaEntry extends React.Component {
@@ -1417,6 +1691,9 @@ export default class HammerolaEntry extends React.Component {
       token: readToken(),
       busy: false,
       refused: '',
+      // The one-time password was right and the hub wants its own: the door
+      // shows the fields for it. Set by a link that carried one too.
+      setPassword: false,
       // What both screens build their block from: `{origin, skill, client,
       // empty}`, or null for "not asked yet" and "could not be asked" alike (see
       // `askStart`). The door reads `empty`; the list does not.
@@ -1427,6 +1704,13 @@ export default class HammerolaEntry extends React.Component {
     // arrivals during it share it. Instance fields: neither changes rendering.
     this.answered = false;
     this.asking = null;
+    // A link with a one-time password: read once and wiped from the address bar
+    // and the history, so it cannot be copied from there or revisited.
+    this.link = parseLoginLink(typeof window === 'undefined' ? '' : window.location.hash);
+    if (this.link) {
+      navigate({ ...parse(), hash: '' });
+      this.state.setPassword = true;
+    }
   }
 
   componentDidMount() {
@@ -1520,13 +1804,36 @@ export default class HammerolaEntry extends React.Component {
     );
   }
 
-  submit(value) {
-    const token = String(value || '').trim();
-    if (!token) {
-      this.setState({ refused: 'Paste the token first.' });
-      return Promise.resolve();
+  /**
+   * Sign in with a login and a password, and open the list with the session the
+   * hub gives. A one-time password answers `set_password`, which turns the form
+   * to the new one; it is not spent until the new one comes with it.
+   */
+  async signIn({ login, password, newPassword }) {
+    const name = String(login || '').trim();
+    if (!name || !password) {
+      this.setState({ refused: 'Enter the login and the password.' });
+      return undefined;
     }
-    return this.open(token);
+    this.setState({ busy: true, refused: '' });
+    let session;
+    try {
+      session = await signIn(name, password, newPassword);
+    } catch (error) {
+      if (!(error instanceof AccountRefused)) {
+        console.error('login', error);
+        this.setState({ busy: false, refused: 'Could not reach the hub. Try again in a moment.' });
+      } else if (error.body && error.body.set_password) {
+        this.setState({ busy: false, setPassword: true });
+      } else {
+        this.setState({
+          busy: false,
+          refused: error.status === 422 ? error.message : 'Wrong login or password.',
+        });
+      }
+      return undefined;
+    }
+    return this.open(session.token);
   }
 
   /**
@@ -1558,7 +1865,7 @@ export default class HammerolaEntry extends React.Component {
 
   signOut() {
     clearToken();
-    this.setState({ token: null, projects: null, refused: '' });
+    this.setState({ token: null, projects: null, refused: '', setPassword: false });
     // Back at the door, which needs the block if the hub is empty.
     this.askStart();
   }
@@ -1573,7 +1880,10 @@ export default class HammerolaEntry extends React.Component {
           busy={s.busy}
           error={s.refused}
           start={s.start}
-          onSubmit={(value) => this.submit(value)}
+          setPassword={s.setPassword}
+          initialLogin={this.link ? this.link.login : ''}
+          initialPassword={this.link ? this.link.otp : ''}
+          onSubmit={(credentials) => this.signIn(credentials)}
         />
       );
     }

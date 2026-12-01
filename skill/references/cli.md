@@ -45,7 +45,7 @@ git init -b main && git add -A && git commit -m "..."   # unless it is in one al
 hammerola connect
 ```
 
-`connect` adds the remote `hammerola-<pid>`, includes the hub's password for
+`connect` adds the remote `hammerola-<pid>`, includes the hub's token for
 git from `~/.config/hammerola/gitconfig` in the repository's own config,
 fetches, and — for a project published before git — joins the hub's history
 into the local `main` with one merge commit that changes no file, whichever
@@ -105,7 +105,7 @@ hammerola login <hub>         # also writes this skill into ~/.claude/skills/ham
 Behind a password proxy, add `-u <login>` to the `curl` line (curl asks the
 password); `hammerola login` notices the proxy and asks its login and password.
 
-The client installs the skill — `login` does, once the password is accepted —
+The client installs the skill — `login` does, once the token is accepted —
 and updates it: `hammerola skill` compares a digest of the installed files with
 the hub's, `hammerola skill update` writes the hub's copy over the whole
 directory — the file you are reading and every file beside it — and removes
@@ -118,11 +118,19 @@ nobody reads. `hammerola update` replaces the client, which `build` refuses
 when older than the hub, and says when the skill in
 `~/.claude/skills/hammerola/` is stale.
 
-`login` asks for the password at the terminal and stores it 0600 in
+`login` asks for the personal token at the terminal and stores it 0600 in
 `~/.config/hammerola/env`, and for git, as the header it sends to the hub, 0600
-in `~/.config/hammerola/gitconfig`. **Ask the instance's owner for it.** One shared
-secret publishes, reads any project's source and deletes any project: never put
-it in a repository, a CI variable or a command line.
+in `~/.config/hammerola/gitconfig`. **The token is the account's: the owner finds it
+on the hub's page, account menu, Personal token** (an account is made by the hub's
+admin). It carries the account's roles — `write` on a project publishes, reads the
+source and deletes it: never put it in a repository, a CI variable or a command line.
+Issuing a new token in the menu kills the old one; run `hammerola login` again.
+
+Somebody a project was shared with clones it with plain git, the token as the
+password: `git clone <hub>/git/<pid>.git`. `could not read Username for
+'<hub>'` means git has no token for the hub: run `hammerola login`, then
+`hammerola connect` in the repository. A `read` role clones and fetches; a push
+needs `write`, and the hub says `read-only access to this project`.
 
 `hammerola` is one stdlib-only file: **python 3.9 or newer** (stock on macOS
 and Debian 11). Not on PATH means `~/.local/bin` is not: run it by path.

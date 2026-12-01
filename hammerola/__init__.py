@@ -13,9 +13,9 @@ the real hub over a real socket, so a contract change that breaks the client fai
 at the commit that makes it. The hub also serves this package to clients (`COPY
 hammerola/ hammerola/`), which is how the tool updates itself.
 
-One secret for the whole system is what `login` stores and every command
-presents. The hub only compares it for equality, so `login` means "remember the
-system's password on this machine"; there are no per-person keys.
+The personal token of an account on the hub is what `login` stores and every
+command presents; `login` means "remember this account's token on this
+machine".
 
 `VERSION` below is what both sides compare: the hub states it as `client_version`
 in its manifest, and `build` refuses to publish from an older client.
@@ -34,4 +34,4 @@ them; `hammerola/metricsdiff.py` is shared with the build instead of duplicated.
 # out of the served archive by an older client before it replaces itself
 # (`update._member_value`), and imported by the hub for its manifest
 # (`src/onboarding.py`).
-VERSION = "0.7.0"
+VERSION = "0.8.0"

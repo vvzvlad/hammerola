@@ -4,25 +4,29 @@ from pathlib import Path
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.accounts import normalize_login
 from src.config_errors import load_settings_or_exit
 from src.mirror import parse_credentials
 from src.render import LOGO_TYPES
 
 
 class Settings(BaseSettings):
-    # The one credential, without a default: if EDIT_TOKEN is missing from the
-    # environment, Settings() fails at startup. Presented as
-    # `X-Hammerola-Token: <token>`, it means "may change things here":
-    # publish, read a build's sources and log, rename or remove a project, read
-    # and resolve the comment queue, leave a comment. There is no second key to
-    # come in with; MIRROR_CREDENTIALS below is only for going out.
-    #
-    # Named for what it permits: a name like PUBLISH_TOKEN reads like a CI push
-    # credential and invites handing it to a shared CI (SPEC 8A.1). It is one
-    # shared string compared with `hmac.compare_digest` — not per-person, not
-    # hashed, not revocable on its own, and nothing records who presented it —
-    # so it is a token, not a password; `hammerola login` just stores it.
-    edit_token: str = Field(min_length=1)
+    # The login of the hub's admin, without a default: if HUB_ADMIN is missing
+    # from the environment, Settings() fails at startup. The admin is an account
+    # like any other (`src/accounts.py`) that may do everything and is the only
+    # one who starts projects and makes accounts. Every start makes the account
+    # if it is not there and, while it has no password of its own, prints a
+    # one-time one to stderr. Anybody else comes in with an account the admin
+    # made; MIRROR_CREDENTIALS below is only for going out.
+    hub_admin: str = Field(min_length=1)
+
+    @field_validator("hub_admin")
+    @classmethod
+    def _check_hub_admin(cls, value):
+        login = normalize_login(value)
+        if login is None:
+            raise ValueError(f"HUB_ADMIN {value!r} is not a valid login")
+        return login
 
     # The KiCad sidecar (kicadsvc/, src/kicadcli.py), e.g. http://kicad:8080 on
     # the stack's internal network: it exports the boards builds place and the
@@ -76,8 +80,8 @@ class Settings(BaseSettings):
     # (src/mirror.py): one entry per forge, `https://<login>:<token>@<host[:port]>`
     # as git-credentials writes it, separated by spaces or line breaks. A second
     # secret, but only for going OUT: changing anything on the hub still takes
-    # EDIT_TOKEN alone. Optional: without it the hub sends no copies and ignores
-    # the `mirror` key of project.json.
+    # an account's token alone. Optional: without it the hub sends no copies
+    # and ignores the `mirror` key of project.json.
     mirror_credentials: str | None = None
 
     @field_validator("mirror_credentials")
@@ -104,8 +108,9 @@ class Settings(BaseSettings):
     # Not secrets, so they get defaults. All of them bound size: how much work
     # one body makes the hub do, and what it hands back on the same origin as
     # every project's builds. There is deliberately no rate limit and no count
-    # ceiling: writing a comment takes EDIT_TOKEN, whose holder can already
-    # delete the project, and comments are kept like everything else (SPEC 5.3).
+    # ceiling: writing a comment takes an account with `write` on the project,
+    # which can already delete it, and comments are kept like everything else
+    # (SPEC 5.3).
 
     # The comment body. Long enough for a paragraph of "the bracket fouls the
     # standoff on the left", far short of a novel.

@@ -1,4 +1,4 @@
-"""The stored Proposal: one per project, behind EDIT_TOKEN (src/proposals.py).
+"""The stored Proposal: one per project, behind a role (src/proposals.py).
 
 The document a reader assembles in the browser panel is stored on the hub so a
 reload does not lose it. These tests cover the three routes on
