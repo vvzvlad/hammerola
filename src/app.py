@@ -816,6 +816,8 @@ class HubHandler(BaseHTTPRequestHandler):
         settings = self.server.settings
         document = render.brand_page(
             page(theme), settings.hub_name, settings.hub_logo is not None)
+        document = render.feature_page(
+            document, settings.enable_primitives, settings.enable_files)
         self._send(200, document.encode("utf-8"), HTML_TYPE, CACHE_NONE,
                    PAGE_HEADERS, with_body)
         return None

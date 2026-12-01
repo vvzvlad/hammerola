@@ -121,8 +121,8 @@ import { rowMenu } from './rowmenu.js';
 // declaration a row needs for iOS to let it through and the mark a handler
 // leaves when it opened the menu.
 import { HOLDABLE, installLongPress, markMenu } from './longpress.js';
-// And the chrome round the model: the header, the token control, the tab strip,
-// the view switcher and the floating toolbar.
+// And the chrome round the model: the header, the token control, the view
+// switcher and the floating toolbar.
 import { chromeView } from './chromeview.js';
 // And one of the build's documents, laid over the model when it is chosen in
 // the view list; drawn as the documents page draws it.
@@ -137,6 +137,7 @@ import { savePng, settingsCard, toolBar } from './viewlist.jsx';
 // session the tap asks it for (`requestXr`).
 import { AR_FRAGMENT, arSupported, openQuickLook, requestXr, USDZ_TYPE, xrSupported } from './ar.js';
 import { painted } from './loadbar.jsx';
+import { filesOn, primitivesOn } from './features.js';
 // And the panels that answer to little more than the state: whether the build
 // ships files, the comment rail and the comparison. `fileHref` comes with the
 // downloads because the row menu and a bed's row build a file's link with it,
@@ -1538,7 +1539,7 @@ export default class HammerolaViewer extends React.Component {
     const cmpReady = s.cmp.length === 2;
     return {
       subtitle: s.meta ? this.subtitle() : '',
-      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens notes, moving a part, writing a comment, and Files, the revision\'s files in git. Without one you can still orbit, read the tree, cut a section and measure; the files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
+      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens notes, moving a part' + (filesOn() ? ', writing a comment, and Files, the revision\'s files in git' : ' and writing a comment') + '. Without one you can still orbit, read the tree, cut a section and measure; the files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
       watching: true,
       pending: !!s.pending,
       revisions: {
@@ -4402,6 +4403,11 @@ export default class HammerolaViewer extends React.Component {
    * the page is ready — see there for why that is not now.
    */
   async loadProposal() {
+    // A hub without ENABLE_PRIMITIVES offers no primitives, so a document stored
+    // on it (a body added while the feature was on) is not drawn. `proposalHeld`
+    // then stays null, `saveProposal` never writes, and the stored record is
+    // left as it is. Part drags still work on screen but are not stored.
+    if (!primitivesOn()) return;
     const { response, error } = await askHub(
       `/api/v1/proposals/${encodeURIComponent(PAGE.pid)}`, this.state.token);
     if (error) {
@@ -4552,9 +4558,8 @@ export default class HammerolaViewer extends React.Component {
    */
   saveProposal(doc) {
     clearTimeout(this._proposalSave);
-    // UNDEFINED IS READ AS NULL HERE, for the reason `openTabs` in `computed()`
-    // carries its `|| []`: every test file in ui/tests spells the state out by
-    // hand, and a fixture written before this field existed has to be a page
+    // UNDEFINED IS READ AS NULL HERE: every test file in ui/tests spells the
+    // state out by hand, and a fixture written before this field existed has to be a page
     // that does not write rather than one that does.
     const held = this.state.proposalHeld;
     if (held === null || held === undefined || !this.state.token) return;
@@ -4646,6 +4651,13 @@ export default class HammerolaViewer extends React.Component {
    * again.
    */
   async removeProposal() {
+    // A hub without ENABLE_PRIMITIVES never read the stored record onto this page
+    // (`loadProposal`), so the branch holds only this page's part drags: the `×`
+    // clears them and leaves the record on the hub, which nobody here can see.
+    if (!primitivesOn()) {
+      this.setProposal(emptyProposal());
+      return;
+    }
     // BOTH HALVES ARE NAMED IN THE QUESTION, because the `×` takes both and the
     // reader who most needs to know is the one for whom they differ: a page that
     // declined the stored record is drawing something the hub has never seen, and
@@ -6217,7 +6229,7 @@ export default class HammerolaViewer extends React.Component {
                     ))}
                   </div>
                 ),
-                // The card both pages draw (`settingsView` in viewlist.jsx).
+                // The Settings card (`settingsView` in viewlist.jsx), this page's only.
                 settings: settingsCard(v),
               })}
             </div>

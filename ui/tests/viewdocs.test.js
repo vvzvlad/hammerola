@@ -9,7 +9,7 @@
 // The arrangement of the rest of this directory: the real prototype with the
 // state spelled out (`component.js`), `computed()` read for values and `render()`
 // for what was drawn (`eltree.js`). The two hub fetches `load()` makes are
-// mocked, as ui/tests/tabs.test.js does.
+// mocked.
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -156,20 +156,16 @@ describe('the documents in the list of views', () => {
     expect(viewports(c)).toHaveLength(1)
   })
 
-  it('keep the whole bar over one, its tools out of service but Settings, and take the parts tree away', () => {
+  it('keep the whole bar over one, its tools out of service, and take the parts tree away', () => {
     // The same controls in the same places over the model and over a document.
     const model = component({ token: 'secret' })
     const c = component({ token: 'secret', doc: 'ref__terr-raspil.svg' })
     for (const page of [model, c]) expect(drawn(page).filter((word) => TOOLS.includes(word))).toEqual(TOOLS)
-    // Over a picture every one of them but Settings is grey and takes no
-    // click; over the model none is but Insets, which only a KiCad schematic
-    // or board has. Settings holds the project tabs, which are about the
-    // whole site (settings.test.js).
+    // Over a picture every one of them is grey and takes no click; over the
+    // model none is but Insets, which only a KiCad schematic or board has.
     const grey = { color: 'var(--text-faint)', cursor: 'default', pointerEvents: 'none' }
     for (const key of TOOL_STYLES) {
-      const off = key === 'settingsBtnStyle' ? {} : grey
-      expect(css(c.computed()[key]), key).toMatchObject(off)
-      if (key === 'settingsBtnStyle') expect(css(c.computed()[key]).pointerEvents, key).toBeUndefined()
+      expect(css(c.computed()[key]), key).toMatchObject(grey)
       if (key === 'insetsBtnStyle') expect(css(model.computed()[key]), key).toMatchObject(grey)
       else expect(css(model.computed()[key]).pointerEvents, key).toBeUndefined()
     }

@@ -121,6 +121,17 @@ describe('the Files button', () => {
     for (const token of ['sekrit', null]) expect(texts(header(token).render())).not.toContain('Downloads')
   })
 
+  it('is not drawn, wide or narrow, on a hub without ENABLE_FILES', () => {
+    const tag = document.head.querySelector('meta[name="hmr-feature-files"]')
+    tag.remove()
+    onTestFinished(() => document.head.appendChild(tag))
+    for (const narrow of [false, true]) {
+      const h = headerOn(makeComponent(HammerolaViewer, { state: { token: 'sekrit', narrow } }))
+      h.state.headMenu = true
+      expect(texts(h.render())).not.toContain('Files')
+    }
+  })
+
   it('opens the window and shuts the header\'s cards and the page\'s menus', () => {
     const h = header('sekrit')
     h.state.tokenPop = true

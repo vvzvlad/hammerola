@@ -1,7 +1,7 @@
 // The Settings card at the right end of the floating toolbar, and the answers it
 // holds: whether the model is drawn at the display's full density, whether its
-// camera is perspective, whether the face under the cursor is tinted, whether
-// it is drawn in Studio, and whether the header draws its strip of projects.
+// camera is perspective, whether the face under the cursor is tinted and whether
+// it is drawn in Studio.
 //
 // NOTHING IS MOUNTED, this directory's arrangement (viewmenu.test.js): the real
 // prototype over a hand-spelled state, the real `computed()` and handlers. `sync`
@@ -200,52 +200,18 @@ describe('the Settings card', () => {
     }
   })
 
-  it('hands the flip of Project tabs up to BuildPage, which owns the answer', () => {
-    // The header is not this page's, so the row writes nothing here: it calls
-    // BuildPage's door, and its tick is the prop that comes back down.
-    const onTabStrip = vi.fn()
-    const off = makeComponent(HammerolaViewer, { props: { tabStrip: false, onTabStrip } })
-    expect(texts(off.render())).toContain('Project tabs')
-    expect(row(off, 'tabs').mark).toBe('')
-    row(off, 'tabs').onClick(click)
-    expect(onTabStrip).toHaveBeenLastCalledWith(true)
-
-    const on = makeComponent(HammerolaViewer, { props: { tabStrip: true, onTabStrip } })
-    expect(row(on, 'tabs').mark).toBe('✓')
-    row(on, 'tabs').onClick(click)
-    expect(onTabStrip).toHaveBeenLastCalledWith(false)
-  })
-
-  it('puts Project tabs out of service on a narrow window, where the header draws no strip', () => {
-    // Settings stays in the bar on a phone, and a row whose tick changes
-    // nothing on screen is drawn grey there, as a button that does not apply is.
-    const onTabStrip = vi.fn()
-    const c = makeComponent(HammerolaViewer, { props: { tabStrip: false, onTabStrip }, state: { narrow: true } })
-    expect(css(row(c, 'tabs').style).pointerEvents).toBe('none')
-    expect(row(c, 'tabs').onClick).toBeUndefined()
-  })
-
-  it('stays in service over a document, its rows about the model out of service there', () => {
-    // The owner asked why the project tabs could not be switched over a
-    // document: they are about the whole site. Retina, Perspective, Hover
-    // highlight and Studio mode are about the model's canvas, which the
-    // document covers, so their rows are grey.
+  it('is out of service over a document, its card not drawn even when left open', () => {
+    // Every row is about the model's canvas, which the document covers. The
+    // card left open under a document reached by Back stays shut there.
     const DOC = { id: 'notes.md', name: 'notes.md', type: 'markdown', file: 'notes.md', bytes: 10 }
     const meta = { project: 'fixture', title: 'Fixture', commit: 'abc1234', parts: {}, views: [], documents: [DOC] }
-    const onTabStrip = vi.fn()
     const c = makeComponent(HammerolaViewer, {
-      setState: replaceState, props: { tabStrip: false, onTabStrip },
-      state: { meta, doc: DOC.id, retina: true, settingsOpen: false, viewsOpen: false, opsOpen: false },
+      setState: replaceState,
+      state: { meta, doc: DOC.id, retina: true, settingsOpen: true, viewsOpen: false, opsOpen: false },
     })
-    expect(css(c.computed().settingsBtnStyle).pointerEvents).toBeUndefined()
-    c.computed().tSettings(click)
-    expect(css(c.computed().settingsMenuStyle).display).toBe('block')
-    for (const key of ['retina', 'perspective', 'hover', 'studio']) {
-      expect(css(row(c, key).style).pointerEvents).toBe('none')
-      expect(row(c, key).onClick).toBeUndefined()
-    }
-    row(c, 'tabs').onClick(click)
-    expect(onTabStrip).toHaveBeenLastCalledWith(true)
+    expect(css(c.computed().settingsBtnStyle).pointerEvents).toBe('none')
+    expect(c.computed().tSettings).toBeUndefined()
+    expect(css(c.computed().settingsMenuStyle).display).toBe('none')
   })
 
   it('comes up with the answer this browser remembered', () => {

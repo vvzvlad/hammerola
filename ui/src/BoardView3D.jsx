@@ -101,8 +101,8 @@
 import React from 'react';
 
 import {
-  designatorOf, disposeModel, exportRoot, frameBox, fromPart, layersWriteDepth, light, loadThree, measureText,
-  mergeByMaterial, partPlace, partsOf, pickedPart, plainColours, sharedGeometries, snapPoint,
+  behindBoard, designatorOf, disposeModel, exportRoot, frameBox, fromPart, layersWriteDepth, light, loadThree,
+  measureText, mergeByMaterial, partPlace, partsOf, pickedPart, plainColours, sharedGeometries, snapPoint,
 } from './board3d.js';
 import {
   bodyTop, COPPER, copperModel, fade, glbLayers, insetView, place, separationLook, stackOffsets,
@@ -722,13 +722,21 @@ class Stage {
   }
 
   /** The camera onto the part `designator`, if the model has it, from the
-   *  side it looks from now. */
+   *  side it looks from now — or, when the board stands between the two
+   *  (`behindBoard`), from the part's side: the direction mirrored through the
+   *  board's plane. The camera's up is set by the side it lands on, not
+   *  carried over: the trackball turns the camera and leaves `up` as it was,
+   *  so after a drag `up` no longer says which side the camera is on. From
+   *  above the board comes upright; from below it comes turned over left to
+   *  right, so the bottom's silkscreen reads as it does on the board. */
   framePart(designator) {
     const nodes = designator && this.parts.get(designator);
     if (!nodes) return;
     const box = new this.THREE.Box3();
     for (const node of nodes) box.expandByObject(node);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+    if (behindBoard(box, direction, this.surface)) direction.y = -direction.y;
+    this.camera.up.set(0, direction.y < 0 ? -1 : 1, 0);
     this.look(box, direction, PART_MARGIN, this.radius * PART_LEAST);
   }
 

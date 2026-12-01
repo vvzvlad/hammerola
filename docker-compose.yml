@@ -80,6 +80,10 @@ services:
       # the path inside the container of the file mounted above.
       # HUB_NAME: Example Lab
       # HUB_LOGO: /app/brand/logo.svg
+      # Two features of the build page, off unless set: Add primitive (rough bodies drawn
+      # over the model for the agent) and the Files window (the revision's files in git).
+      # ENABLE_PRIMITIVES: "true"
+      # ENABLE_FILES: "true"
       # Everything below has a default in src/settings.py and is spelled out here
       # only where a different value is wanted. DATA_DIR must match the mount
       # point of the volume declared above.
