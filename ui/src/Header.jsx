@@ -1,5 +1,5 @@
 // The header over every build page: the mark, the title, the variants, the
-// revision, the status, Split, Files, the token, Comments and the theme — one
+// revision, the status, Files, the token, Comments and the theme — one
 // menu on a narrow window — and under it the strip of the projects this
 // browser has been in. BuildPage.jsx draws it over the model's page
 // (HammerolaViewer.jsx) or the documents page (DocShell.jsx); it belongs to
@@ -35,9 +35,6 @@ const FOLDER_ICON = (
 const LOCK_ICON = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2.5" y="7" width="11" height="7" rx="1.5" /><path d="M5 7V4.8a3 3 0 0 1 6 0V7" /></svg>
 );
-const SPLIT_ICON = (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.2" /><path d="M8 2.8v10.4" /></svg>
-);
 const MOON_ICON = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M13.4 9.9A5.9 5.9 0 0 1 6.1 2.6 5.9 5.9 0 1 0 13.4 9.9z" /></svg>
 );
@@ -50,14 +47,14 @@ export const SHUT = { variantsOpen: false, headMenu: false, tokenPop: false, rev
 
 /**
  * The header's values. `s` is its state (`Header`), `p` what it is drawn from:
- * `meta`, `token`, `theme`, `tabStrip`, `split` and `builds` (BuildPage's) and
- * `parts` (the page's `headerParts()`).
+ * `meta`, `token`, `theme`, `tabStrip` and `builds` (BuildPage's) and `parts`
+ * (the page's `headerParts()`).
  * `act` holds its doors: `stop`, `setState`, `shutPage`, `onToken(token)`,
- * `onTheme(theme)`, `onRename(subject)`, `closeTab(pid)`, `onFiles()`, `onSplit()`.
+ * `onTheme(theme)`, `onRename(subject)`, `closeTab(pid)`, `onFiles()`.
  */
 export function headerView(s, p, act) {
   const { meta, token, theme, tabStrip, parts } = p;
-  const { stop, setState, shutPage, onToken, onTheme, onRename, closeTab, onFiles, onSplit } = act;
+  const { stop, setState, shutPage, onToken, onTheme, onRename, closeTab, onFiles } = act;
   const viewer = !token;
   const narrow = !!s.narrow;
   const variant = pageVariant(PAGE, meta);
@@ -148,7 +145,7 @@ export function headerView(s, p, act) {
     titleColStyle: 'display:flex;flex-direction:column;gap:1px;min-width:0;flex:'
       + (narrow ? '1 1 0' : '1 1 200px;max-width:max-content'),
     subtitle,
-    // Split, Files, the token, Comments and the theme, one group pushed to the
+    // Files, the token, Comments and the theme, one group pushed to the
     // right edge: when the row wraps they go to the second line together.
     // Narrow, the buttons are rows of the menu and the group holds only the
     // sheets, so it lays nothing out.
@@ -163,7 +160,7 @@ export function headerView(s, p, act) {
     variantsToggle: toggle('variantsOpen'),
     narrowMenus: narrow,
 
-    // The menu on a narrow window (headmenu.jsx): the revision, Split, Files, the
+    // The menu on a narrow window (headmenu.jsx): the revision, Files, the
     // token, the page's own rows (Parts on the model's page), Comments and the
     // theme, in that order. A row that opens something calls the toggle the wide
     // header calls for it, and those toggles put the menu down; the theme's row
@@ -192,18 +189,6 @@ export function headerView(s, p, act) {
 
     statusChipStyle: `display:flex;align-items:center;gap:7px;padding:6px 11px;border-radius:6px;font:500 11.5px ${SANS};` + status.style,
     statusText: status.text,
-
-    // -- Split: a second view beside this one (BuildPage's `onSplit`), for every
-    // reader. Lit while it is open.
-    splitOn: !!p.split,
-    toggleSplit: stop(() => {
-      setState(SHUT);
-      shutPage();
-      onSplit();
-    }),
-    splitTitle: p.split ? 'two views side by side — click for one' : 'open a second view beside this one',
-    splitBtnStyle: btn(false) + ';border:1px solid ' + (p.split ? 'var(--accent-line);background:var(--accent-bg);color:var(--accent-text)' : 'var(--line);background:var(--card-bg)'),
-    splitRowStyle: headRow(!!p.split),
 
     // -- Files: the code of the revision, which the hub hands to the token
     // alone (SPEC 7.8), so without one there is no button. It opens the Files
@@ -302,10 +287,10 @@ export function headerView(s, p, act) {
 }
 
 /**
- * The header. Props: `meta`, `token`, `theme`, `tabStrip`, `split` and `builds` (BuildPage's);
+ * The header. Props: `meta`, `token`, `theme`, `tabStrip` and `builds` (BuildPage's);
  * `parts()`, the page's `headerParts()`; `onToken(token)` and `onTheme(theme)`,
  * the token and the theme taken; `onRename(subject)`, the rename window opened;
- * `onFiles()`, the Files window opened; `onSplit()`, the second view toggled; `shutPage()`, the page's menus shut.
+ * `onFiles()`, the Files window opened; `shutPage()`, the page's menus shut.
  * Nothing is drawn before a build.
  */
 export default class Header extends React.Component {
@@ -386,9 +371,9 @@ export default class Header extends React.Component {
 
   /** The values the header is drawn from (`headerView`). */
   view() {
-    const { meta, token, theme, tabStrip, split, builds } = this.props;
+    const { meta, token, theme, tabStrip, builds } = this.props;
     return headerView(this.state, {
-      meta, token, theme, tabStrip, split, builds, parts: this.props.parts(),
+      meta, token, theme, tabStrip, builds, parts: this.props.parts(),
     }, {
       stop: (fn) => (e) => { e.stopPropagation(); fn(e); },
       setState: (patch) => this.setState(patch),
@@ -398,7 +383,6 @@ export default class Header extends React.Component {
       onRename: (subject) => this.props.onRename(subject),
       closeTab: (pid) => this.closeTab(pid),
       onFiles: () => this.props.onFiles(),
-      onSplit: () => this.props.onSplit(),
     });
   }
 
@@ -432,12 +416,6 @@ export default class Header extends React.Component {
           {v.showStatus && <div style={css(v.statusChipStyle)}>{v.statusText}</div>}
 
           <div style={css(v.controlsStyle)}>
-            {!v.headFolded && (
-              <div onClick={v.toggleSplit} title={v.splitTitle} style={css(v.splitBtnStyle)}>
-                {SPLIT_ICON}
-                Split
-              </div>
-            )}
             {v.filesShown && !v.headFolded && (
               <div onClick={v.openFiles} style={css(v.filesBtnStyle)}>
                 {FOLDER_ICON}
@@ -494,10 +472,6 @@ export default class Header extends React.Component {
           {v.headFolded && headMenu(v.headMenuOpen, v.headMenuToggle, (
             <>
               {revisionRow(v)}
-              <div onClick={v.toggleSplit} title={v.splitTitle} style={css(v.splitRowStyle)}>
-                {SPLIT_ICON}
-                Split
-              </div>
               {v.filesShown && (
                 <div onClick={v.openFiles} style={css(v.headRowStyle)}>
                   {FOLDER_ICON}

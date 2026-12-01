@@ -561,6 +561,14 @@ describe('the page of a build with no model', () => {
     const KEYS = ['measureBtnStyle', 'insetsBtnStyle', 'commentBtnStyle', 'proposalBtnStyle', 'fitBtnStyle',
       'frameBtnStyle', 'settingsBtnStyle']
     expect(KEYS.map((key) => off(bar({}), key))).toEqual([true, true, true, true, true, true, false])
+    // Split is BuildPage's: lit while the second view is open, out of service with no door
+    const onSplit = vi.fn()
+    bar({ split: true, onSplit }).tSplit()
+    expect(onSplit).toHaveBeenCalledTimes(1)
+    expect([bar({ split: true, onSplit }).splitTitle, bar({ onSplit }).splitTitle])
+      .toEqual(['two views side by side — click for one', 'open a second view beside this one'])
+    expect([off(bar({ onSplit }), 'splitBtnStyle'), off(bar({}), 'splitBtnStyle'), bar({}).tSplit])
+      .toEqual([false, true, undefined])
     const blob = new Blob(['png'], { type: 'image/png' })
     const tools = { fit: vi.fn(), frame: vi.fn(async () => blob) }
     const live = bar({ tools })

@@ -126,15 +126,44 @@ describe('the second view', () => {
     expect([frame.type, frame.props.name, frame.props.src]).toEqual(['iframe', PANE_NAME, '/project/p/abc/?d=pcb'])
   })
 
-  it('is told Split, and in the frame itself draws no header and has none to shut', () => {
-    const b = new BuildPage({ meta: MODEL })
-    const [header] = collect(b.render(), (el) => (el.type === Header ? el : undefined))
-    expect([header.props.split, header.props.onSplit]).toEqual([false, b.onSplit])
+  it('hands either page Split: the toggle and whether the pane is open, in the frame a door asking the page around to shut it', () => {
+    const pageOf = (b) => collect(b.render(), (el) => ([DocShell, HammerolaViewer].includes(el.type) ? el : undefined))[0]
+    for (const meta of [MODEL, DOCUMENTS]) {
+      const b = new BuildPage({ meta })
+      expect([pageOf(b).props.split, pageOf(b).props.onSplit]).toEqual([false, b.onSplit])
+      b.state.pane = '/p/'
+      expect(pageOf(b).props.split).toBe(true)
+    }
+    window.name = PANE_NAME
+    onTestFinished(() => { window.name = '' })
+    const parent = { postMessage: vi.fn() }
+    vi.stubGlobal('parent', parent)
+    onTestFinished(() => vi.unstubAllGlobals())
+    const p = new BuildPage({ meta: MODEL })
+    expect(pageOf(p).props.split).toBe(true)
+    pageOf(p).props.onSplit()
+    expect(parent.postMessage).toHaveBeenCalledWith({ hmrUnsplit: true }, window.location.origin)
+  })
+
+  it('draws no header in the frame and has none to shut', () => {
     window.name = PANE_NAME
     onTestFinished(() => { window.name = '' })
     const p = new BuildPage({ meta: MODEL })
     expect(collect(p.render(), (el) => (el.type === Header ? el : undefined))).toHaveLength(0)
     expect(() => { p.onHeader(); p.shutHeader() }).not.toThrow()
+  })
+
+  it('shuts the second view when its frame asks, and not when another window does', () => {
+    window.history.replaceState(null, '', '/project/p/abc/?split=?d=pcb')
+    onTestFinished(() => window.history.replaceState(null, '', '/'))
+    const b = new BuildPage({ meta: MODEL })
+    b.setState = (patch) => Object.assign(b.state, patch)
+    const frameWindow = {}
+    b.paneFrame = { current: { contentWindow: frameWindow } }
+    b.onMessage({ source: {}, data: { hmrUnsplit: true } })
+    expect(b.state.pane).not.toBeNull()
+    b.onMessage({ source: frameWindow, data: { hmrUnsplit: true } })
+    expect([b.state.pane, window.location.search]).toEqual([null, ''])
   })
 
   it('writes and takes out `split=` with Split, and follows its frame\'s address, and no other window\'s', () => {

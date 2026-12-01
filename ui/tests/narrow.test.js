@@ -805,6 +805,13 @@ describe('the bar short of room', () => {
     return { box, view, name, classes, set: (wide, label = shown) => { room = wide; shown = label } }
   }
 
+  it('keeps Split in the bar when the tools are gone, wired to its door', () => {
+    const tSplit = vi.fn()
+    const bar = toolBar({ viewMenu: false, viewTabs: [], showTools: false, tSplit, splitTitle: 'split' })
+    const [button] = collect(bar, (el) => (el.props.title === 'split' ? el : undefined))
+    expect(button.props.onClick).toBe(tSplit)
+  })
+
   it('gives up the words, then the tools, then Fit\'s word, until the views\' control has its own width', () => {
     const { box, view, classes, set } = bar(1000)
     const fitted = (wide) => {

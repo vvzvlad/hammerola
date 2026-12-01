@@ -225,6 +225,17 @@ describe('the Settings card', () => {
     expect(row(c, 'tabs').onClick).toBeUndefined()
   })
 
+  it('hands Split up to BuildPage, which owns the toggle, and greys it with no door', () => {
+    const onSplit = vi.fn()
+    const lit = makeComponent(HammerolaViewer, { props: { split: true, onSplit } }).computed()
+    lit.tSplit()
+    expect(onSplit).toHaveBeenCalledTimes(1)
+    expect(lit.splitTitle).toBe('two views side by side — click for one')
+    const bare = makeComponent(HammerolaViewer, { props: {} }).computed()
+    expect([bare.tSplit, bare.splitTitle, css(bare.splitBtnStyle).pointerEvents])
+      .toEqual([undefined, 'open a second view beside this one', 'none'])
+  })
+
   it('stays in service over a document, its rows about the model out of service there', () => {
     // The owner asked why the project tabs could not be switched over a
     // document: they are about the whole site. Retina, Perspective, Hover

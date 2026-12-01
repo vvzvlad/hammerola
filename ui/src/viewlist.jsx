@@ -375,11 +375,12 @@ export function settingsCard(b) {
  *                the bar at the left end of the strip (`DocFile`), and with
  *                null not at all;
  *   the tools    `showTools` (false on a narrow window, which keeps the views,
- *                Fit, AR and Settings), and each tool's style and handler: `measureBtnStyle`
+ *                Fit, AR, Split and Settings), and each tool's style and handler: `measureBtnStyle`
  *                and `tMeasure`, `insetsBtnStyle` and `tInsets` (a KiCad
  *                design's inset mode), `commentBtnStyle` and `tComment`,
  *                `proposalBtnStyle` and `tProposal`, `fitBtnStyle` and
- *                `fitView`, `frameBtnStyle` and `grabFrame`, `settingsBtnStyle` and `tSettings`. A tool
+ *                `fitView`, `frameBtnStyle` and `grabFrame`, `settingsBtnStyle` and `tSettings`,
+ *                and Split's `splitBtnStyle`, `tSplit` and `splitTitle`. A tool
  *                out of service is drawn `OFF` and takes no click, so its
  *                handler may be absent. And `arBtn`,
  *                `View in AR` beside Fit (`{ onClick }`, `onClick` null out of
@@ -415,7 +416,7 @@ const BARE_CLASS = 'hmr-bare';
 const BAR_CSS = `.${TOOL_CLASS}{display:contents}`
   + `.${ICONS_CLASS} .${WORD_CLASS},.${BARE_CLASS} .${TOOL_CLASS}{display:none}`;
 // What the bar gives up, in order, until the views' control has its own width:
-// the words, then the tools with the words of Fit, AR and Settings back, as on
+// the words, then the tools with the words of Fit, AR, Split and Settings back, as on
 // a narrow window (`showTools`), then those words as well.
 const BAR_STEPS = [[], [ICONS_CLASS], [BARE_CLASS], [BARE_CLASS, ICONS_CLASS]];
 
@@ -571,6 +572,12 @@ function floatBar(b, menus) {
           </div>
         </div>
       )}
+      {/* Split at every width, outside the tools, like Settings: a phone that
+          opened a link with a second view has to be able to shut it. */}
+      <div onClick={b.tSplit} title={b.splitTitle} style={css(b.splitBtnStyle)}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.2" /><path d="M8 2.8v10.4" /></svg>
+        {word('Split')}
+      </div>
       {/* Settings at every width, outside the tools: what it holds is about
           this browser, a phone's as much as any, and a phone has no other way
           to it. The `Add primitive` card's wrapper, for its reason; the card

@@ -554,14 +554,15 @@
   (`tabStrip`, flipped by either page's Settings card through
   `onTabStrip`), the variant's `builds.json` read under the token, the
   rename window and the Files window (`files.jsx`); the token, the theme, the strip's switch and the list go down
-  to both as props. The header's Split puts a second view beside the page: the
+  to both as props. The bar's Split (`split`, `onSplit`, handed to both
+  pages) puts a second view beside the page: the
   same build's page in an `<iframe>` (`pane`) drawn without the header, with
   its own bar, whose address the outer page keeps in `split=` and whose open or
   shut state follows Back and Forward; the frame follows a build swapped in
-  place (`location.replace`, no history entry) and hears the theme and the token
+  place (`location.replace`, no history entry), hears the theme and the token,
+  and its own Split asks the outer page to shut it (`hmrUnsplit`)
 - `ui/src/Header.jsx` — the header over both pages: the mark, the title, the
-  variants, the revision picker, the build's status, Split (a second view
-  beside the page, `onSplit`), Files (opens the Files
+  variants, the revision picker, the build's status, Files (opens the Files
   window, `onFiles`), the token's Save and Remove, Comments and the
   theme, folded into one menu on a narrow window, and under it the tab strip of
   the projects this browser has been in (`rememberTab` on the build's
@@ -633,7 +634,8 @@
 - `ui/src/viewlist.jsx` — the bar at the bottom of both pages and the list of
   views in it: `toolBar` (the views, then Measure, Comment, Add primitive, Fit,
   on the model's page in a browser with AR Quick Look or WebXR AR (Chrome on
-  Android) `AR` (`arBtn`, see `ui/src/ar.js`), Frame, Settings, a tool that
+  Android) `AR` (`arBtn`, see `ui/src/ar.js`), Frame, Split (a second view
+  beside the page, at every width with Fit, AR and Settings), Settings, a tool that
   does not apply drawn out of service; the Settings card both pages open,
   `settingsView` and `settingsCard`; with a
   document open, `DocFile` on the strip to the bar's left: Download and Copy
@@ -696,7 +698,12 @@
   scene (`setInset3D`). One net is lit at a time, on the board and in 3D alike:
   the board's panel reports what the board lit, a click on copper in 3D lights
   it on the board (`setHighlightedNets`), and a part selected anywhere or a click
-  on nothing puts it out. The
+  on nothing puts it out. With the page split (`BuildPage.jsx`), the design in
+  the other half follows the reader too (`say`, `fromPeer`, over `splitlink.js`):
+  a part picked in any view, a net — the board's name of it, from a schematic
+  net, copper or the 3D view — and everything put out; the other half lights it
+  in every view it draws, the one on screen included, so its camera goes to the
+  part, and sends nothing of what it applied back. The
   viewer is `static/_v/ecad-viewer.js`, built from `ecad-viewer/` and imported
   by URL on first use (`loadEcadViewer`); the insets are its own code, and so
   are the wheel over it and over an inset, the look of a selected footprint, the
@@ -806,8 +813,13 @@
   net their `Value`) and the sheet pins of its sheet symbols, by sheet and by
   uuid, each with the name the board gives
   its net (`/amp/OUT_C` for a local label on the sheet `amp`; hierarchical labels
-  of one name share the one the board has), which `KicadView` asks the board for
+  of one name share the one the board has; the bare name where the board has
+  that and not the name with a path), which `KicadView` asks the board for
   and lists as a row per place of the net on every sheet in its menu
+- `ui/src/splitlink.js` — the other half of a split page (`BuildPage.jsx`) as a
+  window: the frame's parent in the frame, the frame's window on the outer page
+  (`peerWindow`); `tellPeer` posts a link of `KicadView`'s to it, `listenPeer`
+  hears only it
 - `ui/src/sexpr.js` — the reader of KiCad's s-expressions that `kicadnets.js`
   and `kicadsheets.js` read a design's texts with
 - `ui/src/viewport/joints.js` — the joints and poses a view document declares

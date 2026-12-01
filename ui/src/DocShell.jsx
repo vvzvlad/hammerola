@@ -103,14 +103,15 @@ const BAR = `${BAR_LAYER}18`;
  * the document when its view can do them (`tools`, `onTools` in
  * DocumentView.jsx) and are out of service when it cannot; so is Insets, in
  * service over a KiCad schematic or board whose view hands `tools.insets`
- * (KicadView.jsx) and lit while its mode is on. A narrow window
- * keeps the list, Fit and Settings. AR, which only the model's page has, is not drawn
+ * (KicadView.jsx) and lit while its mode is on. `split` and `onSplit` are
+ * Split's, BuildPage's: lit while the second view is open, out of service with
+ * no door. A narrow window keeps the list, Fit, Split and Settings. AR, which only the model's page has, is not drawn
  * here. `onRename(doc)`, with the token, puts a pencil
  * before each row's name (`documentRows`). Pure.
  */
 export function docBar({
   meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure, onRename,
-  settings = {},
+  settings = {}, split, onSplit,
 }) {
   const measure = (tools && tools.measure) || null;
   return {
@@ -127,6 +128,9 @@ export function docBar({
     proposalBtnStyle: btn(false, viewer, true),
     tSettings: settings.onToggle,
     settingsBtnStyle: btn(!!settings.open, false, false),
+    tSplit: onSplit ? () => onSplit() : undefined,
+    splitBtnStyle: btn(!!split, false, !onSplit),
+    splitTitle: split ? 'two views side by side — click for one' : 'open a second view beside this one',
     ...settingsView({
       open: settings.open, retina: settings.retina, perspective: settings.perspective,
       hoverHighlight: settings.hoverHighlight, studio: settings.studio,
@@ -156,16 +160,17 @@ export function docBar({
  * ref the composer's textarea is focused through (`box`); with none the page
  * draws no comments. `toast` is what the toast says, or null.
  * `onRename(subject)`, with the token, is what the pencil on a document's row
- * asks to rename (`{kind, id, name}`, rename.jsx). `settings` is `docBar`'s.
+ * asks to rename (`{kind, id, name}`, rename.jsx). `settings`, `split` and
+ * `onSplit` are `docBar`'s.
  */
 export function DocPage({
   meta, active, base, onPick, viewsOpen, onToggle, onClose, narrow, viewer, tools, onTools,
-  tool, onComment, onMeasure, comments, toast, onRename, settings,
+  tool, onComment, onMeasure, comments, toast, onRename, settings, split, onSplit,
 }) {
   const doc = pickDocument(meta.documents, active);
   const renameDoc = onRename && ((one) => onRename({ kind: 'document', id: one.id, name: one.name }));
   const bar = docBar({ meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure,
-    onRename: renameDoc, settings });
+    onRename: renameDoc, settings, split, onSplit });
   return (
     <div onClick={onClose} style={{ ...css(SHELL), ...FONTS }}>
       <div style={css(BODY)}>
@@ -456,6 +461,7 @@ export default class DocShell extends React.Component {
                       tabStrip: this.props.tabStrip,
                       onTabStrip: this.props.onTabStrip,
                     }}
+                    split={this.props.split} onSplit={this.props.onSplit}
                     tool={this.state.tool} onComment={this.onComment} onMeasure={this.onMeasure}
                     comments={this.comments()} toast={this.state.toast}
                     onRename={viewer ? undefined : (subject) => {

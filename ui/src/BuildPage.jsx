@@ -13,14 +13,16 @@
 // change set (`set`, changeset.js), so that closing the window keeps it, runs
 // its Commit (`commitSet`) and warns before the page is left with it unsent.
 // The page tells the header it changed (`onHeader`); each shuts the other's
-// menus (`shutHeader`, `shutPage`). The header's Split divides the area under
-// it in two: `pane` is the `src` of a frame beside the page, which holds the
-// same build page without the header (`inPane`), so each half has its own
-// view, and the frame's address goes into this page's `split=` (address.js).
+// menus (`shutHeader`, `shutPage`). The bottom bar's Split (the page's `split`
+// and `onSplit`) divides the area under the header in two: `pane` is the `src`
+// of a frame beside the page, which holds the same build page without the
+// header (`inPane`), so each half has its own view, and the frame's address
+// goes into this page's `split=` (address.js). The frame's own Split asks this
+// page to shut it (`hmrUnsplit`).
 
 import React from 'react';
 
-import { navigate, PANE_NAME, parse, respell, subscribe, unsubscribe } from './address.js';
+import { navigate, PANE_NAME, paneHost, parse, respell, subscribe, unsubscribe } from './address.js';
 import { isEmpty } from './changeset.js';
 import DocShell, { DOCUMENTS_KIND } from './DocShell.jsx';
 import { commitSet, FilesWindow, QUEUED } from './files.jsx';
@@ -100,6 +102,8 @@ export default class BuildPage extends React.Component {
         this.setState({ pane: null });
       }
     };
+    // In the frame: ask the page around it to shut the second view.
+    this.onUnsplit = () => paneHost().postMessage({ hmrUnsplit: true }, window.location.origin);
     // The frame's address moves into `split=`; the frame's own settings reach
     // the frame from here (`hmrSettings`), since only this page's header
     // changes them.
@@ -113,6 +117,10 @@ export default class BuildPage extends React.Component {
       }
       const frame = this.paneFrame.current;
       if (this.state.pane === null || !frame || event.source !== frame.contentWindow) return;
+      if (event.data && event.data.hmrUnsplit) {
+        this.onSplit();
+        return;
+      }
       if (!event.data || typeof event.data.hmrPane !== 'string') return;
       this.paneQuery = event.data.hmrPane || '?';
       navigate(respell(parse(), { split: this.paneQuery }));
@@ -233,8 +241,8 @@ export default class BuildPage extends React.Component {
         <style>{RENAME_CSS}</style>
         {!this.inPane && (
           <Header ref={this.header} meta={meta} token={token} theme={theme} tabStrip={tabStrip} builds={builds}
-                  split={pane !== null} parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
-                  onSplit={this.onSplit} onRename={this.onRename} onFiles={this.onFiles} shutPage={this.shutPage} />
+                  parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
+                  onRename={this.onRename} onFiles={this.onFiles} shutPage={this.shutPage} />
         )}
         <div style={css(BODY)}>
           {/* Always the first child, so that opening the second view does not
@@ -242,6 +250,7 @@ export default class BuildPage extends React.Component {
           <div style={css(PAGE_HALF)}>
             <Page ref={this.page} meta={meta} token={token} theme={theme} builds={builds}
                   tabStrip={tabStrip} onTabStrip={this.onTabStrip}
+                  split={this.inPane || pane !== null} onSplit={this.inPane ? this.onUnsplit : this.onSplit}
                   onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
                   onRename={this.onRename} />
           </div>

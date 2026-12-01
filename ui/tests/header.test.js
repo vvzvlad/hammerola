@@ -95,9 +95,6 @@ function component({ builds = null, rail = null, props = {} } = {}) {
 /** What the header over the page `c` is drawn from. */
 const head = (c) => headerOn(c).view()
 
-/** The same with the props `props` BuildPage hands down. */
-const headOf = (c, props) => headerOn(c, { props }).view()
-
 // -- the line under the title, and the tab strip ------------------------------
 //
 // `views[].parts` NAMES the catalogue keys a view shows; read as a count it
@@ -437,18 +434,6 @@ describe('a reader without the token', () => {
     viewer.state.token = null
     expect(compareButtons(viewer)).toHaveLength(0)
     expect(compareButtons(component())).toHaveLength(1)
-  })
-
-  it('is offered Split, lit when the second view is open, and a click asks BuildPage for it', () => {
-    const c = component()
-    c.state.token = null
-    const off = headOf(c, {})
-    expect([off.splitOn, off.splitTitle]).toEqual([false, 'open a second view beside this one'])
-    const on = headOf(c, { split: true })
-    expect(on.splitOn).toBe(true)
-    const onSplit = vi.fn()
-    headerOn(c, { props: { onSplit } }).view().toggleSplit({ stopPropagation() {} })
-    expect(onSplit).toHaveBeenCalledTimes(1)
   })
 
   it('never asks for the list of revisions', () => {

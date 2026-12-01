@@ -431,6 +431,11 @@ export function chromeView(s, props, deps) {
       shutHeader();
     }),
     settingsBtnStyle: btn(s.settingsOpen, false, false),
+    // SPLIT is BuildPage's: whether the second view is open and the door that
+    // opens or shuts it, the same on every page.
+    tSplit: props.onSplit ? () => props.onSplit() : undefined,
+    splitBtnStyle: btn(!!props.split, false, !props.onSplit),
+    splitTitle: props.split ? 'two views side by side — click for one' : 'open a second view beside this one',
     ...settingsView({
       open: s.settingsOpen,
       // The renderer's pixel ratio (viewport/element.js). Remembered per
