@@ -810,6 +810,25 @@
   `rayAngle`, `slidBy`), whose press `tools.js` takes while the motion row's
   switch is on (`jointDrag`, off at load) and whose values go up as
   `hmr:joints` to the slider's own path
+- `ui/src/overlaps/` — where the parts of an assembled view intersect, computed in
+  the reader's browser the way Boger's pcb-visualizer shows it
+  (github.com/wirenboard/pcb-visualizer): each KiCad board (laminate plus its
+  `_parts_*` meshes welded into connected pieces) against every non-`mock` part
+  outside the boards and against the other boards, exactly with `manifold-3d`
+  (WebAssembly), above the gate's 1e-3 mm³, grouped into zones within 2 mm.
+  `boards.js` holds kicadboard's record names (a test keeps them in step with
+  `src/cadbuild/kicadboard.py`), `engine.js` the pure computation, `worker.js` the
+  Web Worker that fetches the view file at the revision's own address and runs it,
+  `index.js` the page's `findOverlaps`. The worker and the `.wasm` are two more
+  outputs of `make ui` (`hammerola-overlaps-worker.js`, `hammerola-overlaps.wasm`).
+  The build is not involved: the gate refuses solid overlaps at push, this shows
+  every overlap, the boards' meshes included, in the viewer
+- `ui/src/overlapsview.js`, `ui/src/viewport/zones.js` — the «intersections» row
+  above the parts tree of an assembled view with a board (hidden while a joint or
+  the proposal moves a part), the panel it opens in place of the tree like the
+  comparison's, and the zones in the scene: red volumes drawn after the
+  translucent pass, orange boxes over everything, the camera framed on the
+  selected zone and given back on «Back to assembly»
 - `viewer/` — the viewer LIBRARY's own source: `three-cad-viewer` forked into
   this tree (MIT, issue #14; the tag and commit it sits on are recorded in
   `static/_v/PROVENANCE.md` and nowhere else, so an upgrade moves one file),
