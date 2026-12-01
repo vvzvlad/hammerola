@@ -400,6 +400,41 @@ describe('the 3D view of a board', () => {
     expect(canvas.toBlob).toHaveBeenCalledTimes(1)
   })
 
+  it('frames a selected part from the side of the board it stands on, the board turned over left to right', async () => {
+    const UNDER = new THREE.Vector3(0, -3, 0)
+    const OVER = new THREE.Vector3(10, 3, 0)
+    model.children[0].children[1].position.copy(UNDER)
+    const other = new THREE.Group()
+    other.userData.name = 'C2'
+    other.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.8), new THREE.MeshStandardMaterial()))
+    other.position.copy(OVER)
+    model.children[0].add(other)
+    const { view, update } = await loaded()
+    const { camera, controls } = view.stage
+    /** The board's +X as the screen shows it: +1 from above, −1 turned over. */
+    const across = () => new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).x
+    expect(camera.position.y).toBeGreaterThan(controls.target.y)
+
+    update({ selected: 'C1' })
+    expect(controls.target.distanceTo(UNDER)).toBeCloseTo(0, 6)
+    expect(camera.position.y).toBeLessThan(controls.target.y)
+    expect(across()).toBeLessThan(0)
+
+    // a part on top, picked while the camera is under the board: back over it
+    update({ selected: 'C2' })
+    expect(controls.target.distanceTo(OVER)).toBeCloseTo(0, 6)
+    expect(camera.position.y).toBeGreaterThan(controls.target.y)
+    expect(across()).toBeGreaterThan(0)
+
+    // under the board again, then turned back over it by the trackball, which
+    // leaves the camera's up as it was: the next part on top comes upright
+    update({ selected: 'C1' })
+    camera.position.copy(controls.target).add(new THREE.Vector3(0, 3, 2))
+    update({ selected: 'C2' })
+    expect(camera.position.y).toBeGreaterThan(controls.target.y)
+    expect(across()).toBeGreaterThan(0)
+  })
+
   it('moves the board under a two-finger swipe and zooms about the pointer on a pinch, the trackball never seeing it', async () => {
     const { view, canvas } = await loaded()
     const { camera, controls } = view.stage

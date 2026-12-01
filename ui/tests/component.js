@@ -232,7 +232,7 @@ export function makeViewport(overrides = {}) {
  * page through its `headerParts()`, its toggles shutting the page's menus
  * (`closeMenus`), and the page's `shutHeader` shutting its own. The other
  * doors are spies. `state` is merged over the header's own (its menus shut, no
- * variants, no tabs, the page's width); `props` over the props. `view()` is
+ * variants, the page's width); `props` over the props. `view()` is
  * what it draws from (`headerView`).
  */
 export function headerOn(page, { state = {}, props = {}, setState = mergeState } = {}) {

@@ -18,7 +18,7 @@
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-// `vi.hoisted` and ONE MUTABLE OBJECT, exactly as ui/tests/tabs.test.js does it:
+// `vi.hoisted` and ONE MUTABLE OBJECT, exactly as ui/tests/header.test.js does it:
 // `PAGE` is read at the moment `computed()` runs.
 const { PAGE } = vi.hoisted(() => ({
   PAGE: { pid: 'proj1', slot: 'latest', base: '/project/proj1/latest/' },

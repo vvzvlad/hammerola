@@ -4,10 +4,8 @@
 // one of a build with no model (DocShell.jsx). It holds what belongs to
 // neither and hands it down as props: the build on screen (`meta`, which the
 // model's page reports through `onBuild` on its load and a swap in place),
-// the token the header's Save and Remove write, the theme its toggle sets,
-// whether the header draws its strip of projects (`tabStrip`, which the model
-// page's Settings card sets through `onTabStrip`) and the variant's
-// `builds.json`, read with the token; and it draws the rename
+// the token the header's Save and Remove write, the theme its toggle sets and
+// the variant's `builds.json`, read with the token; and it draws the rename
 // window a pencil opens and the Files window the header's Files opens
 // (files.jsx), the latter with the token only. It keeps the Files window's
 // change set (`set`, changeset.js), so that closing the window keeps it, runs
@@ -31,7 +29,7 @@ import HammerolaViewer from './HammerolaViewer.jsx';
 import Header from './Header.jsx';
 import { buildKey, loadBuilds, PAGE, pageVariant } from './hub.js';
 import { RENAME_CSS, renamedAddress, RenameWindow, saveRename } from './rename.jsx';
-import { readTabStrip, readTheme, readToken, writeTabStrip, writeTheme } from './store.js';
+import { readTheme, readToken, writeTheme } from './store.js';
 import { css, FONTS, PAGE_BG, PAGE_FG, SANS } from './style.jsx';
 
 // position:fixed, because this is the WHOLE page: build.html carries nothing
@@ -59,7 +57,7 @@ export default class BuildPage extends React.Component {
     // Commit is going or how it ended (`commit` in files.jsx).
     this.state = {
       pane: !this.inPane && at.split !== null ? at.path + at.split : null,
-      meta: props.meta, token: readToken(), theme: readTheme(), tabStrip: readTabStrip(), builds: null, rename: null,
+      meta: props.meta, token: readToken(), theme: readTheme(), builds: null, rename: null,
       files: false, set: null, commit: null,
     };
     this.header = React.createRef();
@@ -125,7 +123,6 @@ export default class BuildPage extends React.Component {
       this.paneQuery = event.data.hmrPane || '?';
       navigate(respell(parse(), { split: this.paneQuery }));
     };
-    this.onTabStrip = (on) => this.setState({ tabStrip: writeTabStrip(on) });
     // A rename goes on the branch of the page's variant unless the subject
     // names another (a variant's row).
     this.onRename = (subject) => this.setState({ rename: { variant: pageVariant(PAGE, this.state.meta), ...subject } });
@@ -230,7 +227,7 @@ export default class BuildPage extends React.Component {
   }
 
   render() {
-    const { meta, token, theme, tabStrip, builds, rename, files, set, commit, pane } = this.state;
+    const { meta, token, theme, builds, rename, files, set, commit, pane } = this.state;
     const Page = meta && meta.kind === DOCUMENTS_KIND ? DocShell : HammerolaViewer;
     // A first change starts a set only on the newest revision of a variant —
     // `latest`, or the revision builds.json calls that — never on a draft.
@@ -240,7 +237,7 @@ export default class BuildPage extends React.Component {
       <div style={{ ...css(ROOT), ...FONTS }}>
         <style>{RENAME_CSS}</style>
         {!this.inPane && (
-          <Header ref={this.header} meta={meta} token={token} theme={theme} tabStrip={tabStrip} builds={builds}
+          <Header ref={this.header} meta={meta} token={token} theme={theme} builds={builds}
                   parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
                   onRename={this.onRename} onFiles={this.onFiles} shutPage={this.shutPage} />
         )}
@@ -249,7 +246,6 @@ export default class BuildPage extends React.Component {
               remount the page. */}
           <div style={css(PAGE_HALF)}>
             <Page ref={this.page} meta={meta} token={token} theme={theme} builds={builds}
-                  tabStrip={tabStrip} onTabStrip={this.onTabStrip}
                   split={this.inPane || pane !== null} onSplit={this.inPane ? this.onUnsplit : this.onSplit}
                   onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
                   onRename={this.onRename} />

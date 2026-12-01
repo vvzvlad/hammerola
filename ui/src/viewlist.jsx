@@ -306,30 +306,25 @@ const settingsBox = (on) => 'width:15px;height:15px;border-radius:4px;flex:none;
   + (on ? ON_ACCENT : BLANK_BOX);
 
 /**
- * The Settings card's values, the same rows on both pages. `open` is the
- * page's flag. `retina`, `perspective`, `hoverHighlight` and `studio` are the
- * stored answers and `onRetina`, `onPerspective`, `onHoverHighlight` and
- * `onStudio` their flips, absent where no model is on screen (under a document,
- * on the documents page): the resolution, the camera, the tint under the cursor
- * and the Studio look are the model's canvas', so there the rows are drawn
- * `OFF`, in their place, as a bar button that does not apply is. `tabStrip` and `onTabStrip` are BuildPage's:
- * the strip of projects under the header is about the whole site, so that row
- * is live on every page, and out of service on a narrow window, where the
- * header draws no strip (`tabsShown` in Header.jsx).
+ * The Settings card's values, drawn by the model's page only (`chromeView`).
+ * `open` is the page's flag. `retina`, `perspective`, `hoverHighlight` and
+ * `studio` are the stored answers and `onRetina`, `onPerspective`,
+ * `onHoverHighlight` and `onStudio` their flips; a flip absent (`onStudio` where
+ * no model view is on screen) draws its row `OFF`, in its place, as a bar
+ * button that does not apply is. Under a document and on the documents page
+ * the whole button is out of service and the card is not drawn.
  *
  * `right:0` AND NOT `left:0`: Settings is the last button in the bar, so a card
  * measured from its left edge would hang out past the bar's end.
  */
 export function settingsView({
   open, retina, onRetina, perspective, onPerspective, hoverHighlight, onHoverHighlight, studio, onStudio,
-  tabStrip, onTabStrip,
 }) {
   const rows = [
     { key: 'retina', label: 'Retina resolution', on: !!retina, onClick: onRetina },
     { key: 'perspective', label: 'Perspective', on: !!perspective, onClick: onPerspective },
     { key: 'hover', label: 'Hover highlight', on: !!hoverHighlight, onClick: onHoverHighlight },
     { key: 'studio', label: 'Studio mode', on: !!studio, onClick: onStudio },
-    { key: 'tabs', label: 'Project tabs', on: !!tabStrip, onClick: onTabStrip && (() => onTabStrip(!tabStrip)) },
   ];
   return {
     settingsMenuStyle: 'position:absolute;right:0;bottom:38px;width:190px;'
@@ -386,8 +381,8 @@ export function settingsCard(b) {
  *                `View in AR` beside Fit (`{ onClick }`, `onClick` null out of
  *                service), or null: only the model's page has it, and only in
  *                a browser with AR Quick Look or WebXR AR.
- * `menus` are the cards `Add primitive` and Settings open (`proposal`, which
- * only the model's page has, and `settings`, `settingsCard`). Pure. What it returns goes
+ * `menus` are the cards `Add primitive` and Settings open (`proposal` and
+ * `settings`, `settingsCard`), both only the model's page's. Pure. What it returns goes
  * straight into the layer (`BAR_LAYER`): the bar alone, or with a document
  * open `DocFile`, the bar and `FILE_SPACER`, in that order.
  */

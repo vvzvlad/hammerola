@@ -96,6 +96,17 @@ def test_hub_branding_is_off_by_default(monkeypatch):
     assert (s.hub_name, s.hub_logo) == (None, None)
 
 
+def test_optional_interface_features_are_off_unless_enabled(monkeypatch):
+    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    for name in ("ENABLE_PRIMITIVES", "ENABLE_FILES"):
+        monkeypatch.delenv(name, raising=False)
+    s = Settings(_env_file=None)
+    assert (s.enable_primitives, s.enable_files) == (False, False)
+    monkeypatch.setenv("ENABLE_FILES", "true")
+    s = Settings(_env_file=None)
+    assert (s.enable_primitives, s.enable_files) == (False, True)
+
+
 @pytest.mark.parametrize("name, kept", [("", None), ("  ", None), (" Acme ", "Acme")])
 def test_hub_name_is_stripped_and_blank_means_none(monkeypatch, name, kept):
     monkeypatch.setenv("EDIT_TOKEN", "s3cret")

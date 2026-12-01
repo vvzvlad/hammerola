@@ -50,6 +50,11 @@ export default defineConfig({
     // reads like a broken test rather than a mis-scoped glob.
     include: ['tests/**/*.test.js'],
 
+    // Both optional features on, in every test's document: the page gets them
+    // from `<meta>` tags (src/features.js), and a test of the off state removes
+    // them itself.
+    setupFiles: ['tests/features.setup.js'],
+
     // The jsdom worker pool defaults to the CPU count, and every worker holds
     // its own jsdom and the interface modules, so the suite's memory grows with
     // the machine it happens to run on. The CI container is held to 3 GB

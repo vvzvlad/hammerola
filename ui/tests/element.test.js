@@ -201,6 +201,9 @@ function element(state = {}, viewer = fakeViewer()) {
   vp.beds = {
     setBeds: vi.fn(), attach: vi.fn(), detach: vi.fn(), pointAt: vi.fn(() => null),
   }
+  // The intersections panel's volumes and boxes (zones.js), handed `zones` on
+  // every pass and carried across a scene like the beds.
+  vp.zones = { setZones: vi.fn(), attach: vi.fn(), detach: vi.fn() }
   // The up-events go through `dispatchEvent`, which is a real DOM method on a
   // real element and refuses to run on an object the DOM never built — the same
   // reason the note above `calledWithViewport` gives about `getAttributeNames`.
