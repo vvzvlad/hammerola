@@ -13,10 +13,14 @@
 // change set (`set`, changeset.js), so that closing the window keeps it, runs
 // its Commit (`commitSet`) and warns before the page is left with it unsent.
 // The page tells the header it changed (`onHeader`); each shuts the other's
-// menus (`shutHeader`, `shutPage`).
+// menus (`shutHeader`, `shutPage`). The header's Split divides the area under
+// it in two: `pane` is the `src` of a frame beside the page, which holds the
+// same build page without the header (`inPane`), so each half has its own
+// view, and the frame's address goes into this page's `split=` (address.js).
 
 import React from 'react';
 
+import { navigate, PANE_NAME, parse, respell, subscribe, unsubscribe } from './address.js';
 import { isEmpty } from './changeset.js';
 import DocShell, { DOCUMENTS_KIND } from './DocShell.jsx';
 import { commitSet, FilesWindow, QUEUED } from './files.jsx';
@@ -33,22 +37,33 @@ import { css, FONTS, PAGE_BG, PAGE_FG, SANS } from './style.jsx';
 const ROOT = `position:fixed;inset:0;display:flex;flex-direction:column;background:${PAGE_BG};color:${PAGE_FG};`
   + `font-family:${SANS};font-size:13px;overflow:hidden;z-index:5`;
 // Under the header, the box the page fills.
-const BODY = 'position:relative;flex:1;min-height:0';
+const BODY = 'position:relative;flex:1;min-height:0;display:flex';
+// The page's half of the body, and the frame's.
+const PAGE_HALF = 'position:relative;flex:1 1 0;min-width:0';
+const PANE_FRAME = `flex:1 1 0;min-width:0;border:0;border-left:1px solid var(--line);background:${PAGE_BG}`;
 
 /** The page. `meta` is the build's meta.json as main.jsx read it, or null
  *  where it did not load (the model's page has the error screen for it). */
 export default class BuildPage extends React.Component {
   constructor(props) {
     super(props);
+    this.inPane = window.name === PANE_NAME;
+    const at = parse();
+    // `pane` is the frame's `src`, null with no second view; `paneQuery` the
+    // query the frame is on, which it reports as it moves, and which the frame's
+    // `src` does not follow (the frame would reload).
+    this.paneQuery = at.split;
     // `set` is the Files window's change set, null for none; `commit` how its
     // Commit is going or how it ended (`commit` in files.jsx).
     this.state = {
+      pane: !this.inPane && at.split !== null ? at.path + at.split : null,
       meta: props.meta, token: readToken(), theme: readTheme(), tabStrip: readTabStrip(), builds: null, rename: null,
       files: false, set: null, commit: null,
     };
     this.header = React.createRef();
     this.page = React.createRef();
     this.filesWindow = React.createRef();
+    this.paneFrame = React.createRef();
     this.gone = false;
     // The set as it stands this moment, ahead of the render it asks for:
     // Commit and leaving the page read it right after the window hands up the
@@ -57,12 +72,51 @@ export default class BuildPage extends React.Component {
     this.committing = false;
     this.parts = () => (this.page.current ? this.page.current.headerParts() : {});
     this.onBuild = (meta) => this.takeBuild(meta);
-    this.onHeader = () => this.header.current.forceUpdate();
-    this.shutHeader = () => this.header.current.shut();
+    this.onHeader = () => { if (this.header.current) this.header.current.forceUpdate(); };
+    this.shutHeader = () => { if (this.header.current) this.header.current.shut(); };
     this.shutPage = () => this.page.current.closeMenus();
     // The list was read under the token, so it goes with it.
     this.onToken = (token) => this.setState(token ? { token } : { token: null, builds: null });
     this.onTheme = (value) => this.setState({ theme: writeTheme(value) });
+    // The second view opens on what this one shows. Replace, never push: the
+    // address bar follows the pair without a history entry for each move.
+    this.onSplit = () => {
+      if (this.state.pane !== null) {
+        this.setState({ pane: null });
+        navigate(respell(parse(), { split: null }));
+        return;
+      }
+      this.paneQuery = window.location.search || '?';
+      this.setState({ pane: parse().path + this.paneQuery });
+      navigate(respell(parse(), { split: this.paneQuery }));
+    };
+    // Back and Forward opening or shutting the second view: only whether it is
+    // open follows `split=`; where the frame is stays the frame's.
+    this.onPop = (at) => {
+      if (at.split !== null && this.state.pane === null) {
+        this.paneQuery = at.split;
+        this.setState({ pane: at.path + at.split });
+      } else if (at.split === null && this.state.pane !== null) {
+        this.setState({ pane: null });
+      }
+    };
+    // The frame's address moves into `split=`; the frame's own settings reach
+    // the frame from here (`hmrSettings`), since only this page's header
+    // changes them.
+    this.onMessage = (event) => {
+      if (this.inPane) {
+        const settings = event.source === window.parent && event.data && event.data.hmrSettings;
+        if (!settings) return;
+        if (settings.theme !== this.state.theme) this.onTheme(settings.theme);
+        if (settings.token !== this.state.token) this.onToken(settings.token);
+        return;
+      }
+      const frame = this.paneFrame.current;
+      if (this.state.pane === null || !frame || event.source !== frame.contentWindow) return;
+      if (!event.data || typeof event.data.hmrPane !== 'string') return;
+      this.paneQuery = event.data.hmrPane || '?';
+      navigate(respell(parse(), { split: this.paneQuery }));
+    };
     this.onTabStrip = (on) => this.setState({ tabStrip: writeTabStrip(on) });
     // A rename goes on the branch of the page's variant unless the subject
     // names another (a variant's row).
@@ -89,14 +143,23 @@ export default class BuildPage extends React.Component {
     // The header drew before the page existed; now it can read it.
     this.onHeader();
     window.addEventListener('beforeunload', this.onLeave);
+    window.addEventListener('message', this.onMessage);
+    if (!this.inPane) subscribe(this.onPop);
   }
 
   componentDidUpdate(prev, before) {
-    if (this.state.token && before.token !== this.state.token) this.loadBuilds();
+    const { token, theme } = this.state;
+    if (token && before.token !== token) this.loadBuilds();
+    const frame = this.paneFrame.current;
+    if (frame && (before.token !== token || before.theme !== theme)) {
+      frame.contentWindow.postMessage({ hmrSettings: { theme, token } }, window.location.origin);
+    }
   }
 
   componentWillUnmount() {
     window.removeEventListener('beforeunload', this.onLeave);
+    window.removeEventListener('message', this.onMessage);
+    unsubscribe(this.onPop);
     this.gone = true;
   }
 
@@ -139,6 +202,11 @@ export default class BuildPage extends React.Component {
     this.setState({ meta }, () => {
       if (moved) this.loadBuilds();
     });
+    // The second view follows this one onto the build. The frame is sent there
+    // with `location.replace`: another `src` would add a history entry.
+    if (moved && this.state.pane !== null) {
+      this.paneFrame.current.contentWindow.location.replace(parse().path + this.paneQuery);
+    }
   }
 
   /** builds.json of the variant on screen, with the token, which it is behind
@@ -154,7 +222,7 @@ export default class BuildPage extends React.Component {
   }
 
   render() {
-    const { meta, token, theme, tabStrip, builds, rename, files, set, commit } = this.state;
+    const { meta, token, theme, tabStrip, builds, rename, files, set, commit, pane } = this.state;
     const Page = meta && meta.kind === DOCUMENTS_KIND ? DocShell : HammerolaViewer;
     // A first change starts a set only on the newest revision of a variant —
     // `latest`, or the revision builds.json calls that — never on a draft.
@@ -163,14 +231,23 @@ export default class BuildPage extends React.Component {
     return (
       <div style={{ ...css(ROOT), ...FONTS }}>
         <style>{RENAME_CSS}</style>
-        <Header ref={this.header} meta={meta} token={token} theme={theme} tabStrip={tabStrip} builds={builds}
-                parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
-                onRename={this.onRename} onFiles={this.onFiles} shutPage={this.shutPage} />
+        {!this.inPane && (
+          <Header ref={this.header} meta={meta} token={token} theme={theme} tabStrip={tabStrip} builds={builds}
+                  split={pane !== null} parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
+                  onSplit={this.onSplit} onRename={this.onRename} onFiles={this.onFiles} shutPage={this.shutPage} />
+        )}
         <div style={css(BODY)}>
-          <Page ref={this.page} meta={meta} token={token} theme={theme} builds={builds}
-                tabStrip={tabStrip} onTabStrip={this.onTabStrip}
-                onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
-                onRename={this.onRename} />
+          {/* Always the first child, so that opening the second view does not
+              remount the page. */}
+          <div style={css(PAGE_HALF)}>
+            <Page ref={this.page} meta={meta} token={token} theme={theme} builds={builds}
+                  tabStrip={tabStrip} onTabStrip={this.onTabStrip}
+                  onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
+                  onRename={this.onRename} />
+          </div>
+          {pane !== null && (
+            <iframe ref={this.paneFrame} name={PANE_NAME} src={pane} title="Second view" style={css(PANE_FRAME)} />
+          )}
         </div>
         {rename && (
           <RenameWindow subject={rename}

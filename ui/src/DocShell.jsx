@@ -46,7 +46,7 @@
 
 import React from 'react';
 
-import { format, fresh, navigate, parse, respell, subscribe, unsubscribe } from './address.js';
+import { format, fresh, isNarrow, navigate, parse, respell, subscribe, unsubscribe, watchNarrow } from './address.js';
 import {
   closeComment, commentRail, composerCard, composerView, docComment, docDraft,
   docFrame, railView, readFeed, sendDraft,
@@ -203,7 +203,7 @@ export default class DocShell extends React.Component {
       perspective: readPerspective(), hoverHighlight: readHoverHighlight(), studio: readStudio(), tools: null,
       // Read at once and kept current (`componentDidMount`), as the model's
       // page keeps its own.
-      narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
+      narrow: isNarrow(NARROW),
       // The comments, in the model page's fields (comments.jsx): the
       // project's queue (`feed`), the comment the rail has lit, the draft, a
       // Send on the wire, the rail open, the Comment tool armed, the place a
@@ -217,10 +217,10 @@ export default class DocShell extends React.Component {
     this.compBox = React.createRef();
     this.tt = undefined;
     this.onTools = (tools) => this.setState({ tools });
-    this.mq = null;
+    this.unwatchNarrow = null;
     // Narrowing puts an armed tool down, as on the model's page: its button
     // leaves the bar, and a phone has no Escape to put it down with.
-    this.onNarrow = (event) => this.setState(event.matches
+    this.onNarrow = (narrow) => this.setState(narrow
       ? { narrow: true, tool: null } : { narrow: false });
     // Back and Forward through the documents picked (`pick`): the entry's
     // document, read as the constructor reads it.
@@ -231,8 +231,7 @@ export default class DocShell extends React.Component {
   }
 
   componentDidMount() {
-    this.mq = window.matchMedia ? window.matchMedia(NARROW) : null;
-    if (this.mq) this.mq.addEventListener('change', this.onNarrow);
+    this.unwatchNarrow = watchNarrow(NARROW, this.onNarrow);
     subscribe(this.onPop);
     // In the capture phase: a KiCad design, mounted before this shell, listens
     // on the window too and puts its selection out on an Escape nobody took
@@ -255,7 +254,7 @@ export default class DocShell extends React.Component {
   }
 
   componentWillUnmount() {
-    if (this.mq) this.mq.removeEventListener('change', this.onNarrow);
+    if (this.unwatchNarrow) this.unwatchNarrow();
     unsubscribe(this.onPop);
     window.removeEventListener('keydown', this.onKey, true);
     clearTimeout(this.tt);

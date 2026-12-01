@@ -525,13 +525,19 @@
 - `ui/src/address.js` — the page's address and the browser's history, the one
   place history is written or followed: `parse` reads the address on screen whole
   (the build or comparison of its path, `v=`, `d=`, `c=`, `files=`, the
-  front page's `folder=`, the hash and the entry's state), `respell` and `fresh` make the address a write
-  names (the order v, d, c, files, folder, `c=` unescaped, a parameter the write
-  does not name left where it stands) and `format` joins it into text,
+  front page's `folder=`, the second view's `split=`, the hash and the entry's state), `respell` and `fresh` make the address a write
+  names (the order v, d, c, files, folder, split, `c=` unescaped, `split=` with
+  its `?` and `=` kept, a parameter the write
+  does not name left where it stands; `fresh` carries the address on screen's
+  `split=` unless told otherwise, as the Share link is) and `format` joins it into text,
   `navigate` is the only caller of `pushState` and `replaceState`, and its own
   listener the only one on `popstate`, handing the address to the components
   that `subscribe`, as `follow` hands them an address a link on the page
-  pushes; `tests/test_ui_source.py` holds the rest of `ui/src` to
+  pushes; in the second view's frame (`PANE_NAME`) both also post the frame's
+  address to the page around it, whose window (`paneHost`) is also the one
+  whose width says whether the frame's page is narrow (`isNarrow`, and
+  `watchNarrow`, which in the frame listens to the frame's own `resize` so
+  that nothing of the frame hangs on the parent); `tests/test_ui_source.py` holds the rest of `ui/src` to
   that, and `ui/tests/addressguard.js` holds a test to leaving no subscriber.
   What an address names stays each page's choice: `HammerolaViewer`
   (`screenParams`, `pushChoice`, `writeView`, `writeDoc`, `writeSheet`), the
@@ -548,9 +554,14 @@
   (`tabStrip`, flipped by either page's Settings card through
   `onTabStrip`), the variant's `builds.json` read under the token, the
   rename window and the Files window (`files.jsx`); the token, the theme, the strip's switch and the list go down
-  to both as props
+  to both as props. The header's Split puts a second view beside the page: the
+  same build's page in an `<iframe>` (`pane`) drawn without the header, with
+  its own bar, whose address the outer page keeps in `split=` and whose open or
+  shut state follows Back and Forward; the frame follows a build swapped in
+  place (`location.replace`, no history entry) and hears the theme and the token
 - `ui/src/Header.jsx` — the header over both pages: the mark, the title, the
-  variants, the revision picker, the build's status, Files (opens the Files
+  variants, the revision picker, the build's status, Split (a second view
+  beside the page, `onSplit`), Files (opens the Files
   window, `onFiles`), the token's Save and Remove, Comments and the
   theme, folded into one menu on a narrow window, and under it the tab strip of
   the projects this browser has been in (`rememberTab` on the build's

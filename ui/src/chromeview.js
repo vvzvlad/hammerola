@@ -159,6 +159,7 @@ export function chromeView(s, props, deps) {
       doc: docOpen ? docOpen.id : null,
       camera: shareCamera ? cameraParam() : null,
       files: shareFiles ? shareKey : null,
+      split: null,
     }))}`;
 
   return {
