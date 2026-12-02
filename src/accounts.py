@@ -4,7 +4,8 @@
 
   * `accounts`: a login, its password (a PBKDF2 hash, or NULL), whether that
     password is a one-time one still unused, the personal token itself and the
-    Google account bound to it (`google_sub`, filled by a later phase);
+    Google account bound to it (`google_sub`, bound by the first Google
+    sign-in, `sign_in_google`);
   * `sessions`: the sha256 of each browser sign-in's token;
   * `members`: `read` or `write` on one project. The hub's admin is not written
     here; the admin may do everything (`HUB_ADMIN`, `ensure_admin`).
@@ -55,6 +56,10 @@ ROLE_ADMIN = "admin"
 LOGIN_SET_PASSWORD = "set_password"
 LOGIN_TOO_SHORT = "too_short"
 LOGIN_WRONG = "wrong"
+
+# The answers of `sign_in_google` that are not a session.
+GOOGLE_NO_ACCOUNT = "no_account"
+GOOGLE_OTHER_ACCOUNT = "other_account"
 
 ACCOUNTS_FILE = "accounts.db"
 SECRET_FILE = "hub-secret"
@@ -241,17 +246,22 @@ class AccountStore:
         self.create(login, hash_password(password), one_time=True)
         return password
 
-    def ensure_admin(self, login: str) -> str | None:
+    def ensure_admin(self, login: str, google: bool) -> str | None:
         """Make sure the admin's account exists and can be come in to.
 
         -> a fresh one-time password when the account has none that works (it
         is new, or its password is unused, or it has no password), else None.
+        An account bound to a Google account, on a hub where `google` is
+        configured, can be come in to without one, and may never have a
+        password: it would get a new one at every start.
         """
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT password, one_time FROM accounts WHERE login = ?",
-                (login,)).fetchone()
+                "SELECT password, one_time, google_sub FROM accounts "
+                "WHERE login = ?", (login,)).fetchone()
         if row is not None and row[0] is not None and not row[1]:
+            return None
+        if row is not None and google and row[2] is not None:
             return None
         password = new_one_time_password()
         hashed = hash_password(password)
@@ -302,6 +312,51 @@ class AccountStore:
         except LookupError:
             return None, LOGIN_WRONG
         return token, None
+
+    def sign_in_google(self, sub: str, email: str):
+        """-> `(session token, None)` or `(None, why)`, `why` one of
+        `GOOGLE_NO_ACCOUNT` and `GOOGLE_OTHER_ACCOUNT`.
+
+        The account is the one bound to `sub`. Failing that, the one whose
+        login is `email` (lower case, verified by Google) and which has no
+        Google account yet: `sub` is bound to it. A login equal to `email` that
+        is bound to another `sub` is refused: the person made a new Google
+        account with the same address.
+
+        An unused one-time password is spent by this: it lasts until the first
+        sign-in, and this is one.
+        """
+        token = new_token()
+        with self._transaction() as connection:
+            row = connection.execute(
+                "SELECT login FROM accounts WHERE google_sub = ?",
+                (sub,)).fetchone()
+            if row is None:
+                row = connection.execute(
+                    "SELECT login, google_sub FROM accounts WHERE login = ?",
+                    (email,)).fetchone()
+                if row is None:
+                    return None, GOOGLE_NO_ACCOUNT
+                if row[1] is not None:
+                    return None, GOOGLE_OTHER_ACCOUNT
+                connection.execute(
+                    "UPDATE accounts SET google_sub = ? WHERE login = ?",
+                    (sub, row[0]))
+            login = row[0]
+            connection.execute(
+                "UPDATE accounts SET password = NULL, one_time = 0 "
+                "WHERE login = ? AND one_time = 1", (login,))
+            connection.execute(
+                "INSERT INTO sessions (hash, login) VALUES (?, ?)",
+                (_session_hash(token), login))
+        return token, None
+
+    def has_password(self, login: str) -> bool:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT password FROM accounts WHERE login = ?",
+                (login,)).fetchone()
+        return row is not None and row[0] is not None
 
     def change_password(self, login: str, current: str | None, new: str,
                         keep_session: str | None):

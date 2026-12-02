@@ -88,6 +88,9 @@ def settings_for(data_dir, **overrides):
         # The stock look, as a hub without HUB_NAME / HUB_LOGO.
         hub_name=None,
         hub_logo=None,
+        # No Google sign-in, as a hub without GOOGLE_CLIENT_ID / _SECRET.
+        google_client_id=None,
+        google_client_secret=None,
         # No optional features, as a hub without ENABLE_PRIMITIVES / ENABLE_FILES.
         enable_primitives=False,
         enable_files=False,
@@ -106,6 +109,8 @@ def settings_for(data_dir, **overrides):
         # would pass while exercising the default.
         raise TypeError(f"unknown settings override: {sorted(unknown)}")
     values.update(overrides)
+    # `Settings.google_enabled`, derived the same way.
+    values["google_enabled"] = values["google_client_id"] is not None
     return SimpleNamespace(**values)
 
 

@@ -306,7 +306,7 @@ def test_a_one_time_password_comes_in_with_the_new_one_and_the_token_follows(hub
     assert call(hub, "GET", "/index.json", session).status_code == 200
     # No token until one is asked for, and then the same one, always.
     assert call(hub, "GET", "/api/v1/me", session).json() == {
-        "login": "dave", "admin": False, "token": None}
+        "login": "dave", "admin": False, "token": None, "has_password": True}
     first = call(hub, "POST", "/api/v1/me/token", session).json()["token"]
     assert call(hub, "GET", "/api/v1/me", session).json()["token"] == first
     second = call(hub, "POST", "/api/v1/me/token", first).json()["token"]

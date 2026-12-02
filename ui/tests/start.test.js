@@ -58,6 +58,7 @@ describe('reading the manifest', () => {
       skill: '/start/skill.tar.gz',
       client: '/start/hammerola',
       empty: true,
+      google: false,
     })
   })
 
@@ -72,13 +73,13 @@ describe('reading the manifest', () => {
     expect(fetching).toHaveBeenCalledWith('/start', { cache: 'no-store' })
   })
 
-  it('carries nothing but the two paths and the boolean onward', async () => {
+  it('carries nothing but the two paths and the two booleans onward', async () => {
     // `template` is in the manifest and has a reader (`hammerola create`); this
     // page is not it. The two versions are read by the client for the same
     // reason. Passing the whole document through would put fields on these
     // screens that nothing draws and that the next reader has to decide about.
     answering(served(MANIFEST))
-    expect(Object.keys(await loadStart()).sort()).toEqual(['client', 'empty', 'skill'])
+    expect(Object.keys(await loadStart()).sort()).toEqual(['client', 'empty', 'google', 'skill'])
   })
 })
 
@@ -113,6 +114,15 @@ describe('how empty is read', () => {
     expect(startHint(null)).toBeNull()
     expect(startHint('empty')).toBeNull()
     expect(startHint(42)).toBeNull()
+  })
+})
+
+describe('how google is read', () => {
+  it('is true only when the hub said exactly true', () => {
+    expect(startHint({ ...MANIFEST, google: true }).google).toBe(true)
+    for (const google of [false, undefined, 'true', 1, []]) {
+      expect(startHint({ ...MANIFEST, google }).google).toBe(false)
+    }
   })
 })
 

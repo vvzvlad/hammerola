@@ -111,6 +111,11 @@
   (`files_key` in `src/app.py`). A file it cannot read stops the start
   (`AccountsUnreadable`). Tested in `tests/test_accounts.py`; the HTTP side — the
   role matrix, git, login, keys — in `tests/test_access.py`
+- `src/googleauth.py` — Sign in with Google (issue #164): the endpoints as constants,
+  the sign-in cookie, the code-for-ID-token exchange over `urllib.request`, the
+  claim checks. The routes `/auth/google` and `/auth/google/callback` are in
+  `src/app.py`, the account lookup is `AccountStore.sign_in_google`. Tested in
+  `tests/test_google_signin.py` against a token endpoint of the test's own
 - `src/githttp.py` — the git server (issue #127): each project's bare
   repository, `data/repos/<pid>.git`, served under `/git/<pid>.git/` by
   `git http-backend` behind an account's role (`read` for clone and fetch, `write`

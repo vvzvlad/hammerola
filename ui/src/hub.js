@@ -341,15 +341,19 @@ export const signIn = (login, password, newPassword) => accountCall(
   '/api/v1/login', null, 'POST',
   newPassword ? { login, password, new: newPassword } : { login, password });
 
-/** `GET /api/v1/me`: `{login, admin, token}`; `token` is null before one was issued. */
+/** `GET /api/v1/me`: `{login, admin, token, has_password}`; `token` is null before one was issued. */
 export const loadMe = (token) => accountCall('/api/v1/me', token, 'GET');
 
 /** `POST /api/v1/me/token`: a new personal token in place of the old one. */
 export const issuePersonalToken = (token) => accountCall('/api/v1/me/token', token, 'POST', {});
 
-/** `POST /api/v1/me/password`: the other browser sign-ins end with it. */
+/**
+ * `POST /api/v1/me/password`: the other browser sign-ins end with it. An
+ * account with no password (`has_password` false in `/me`) sends none.
+ */
 export const changePassword = (token, password, newPassword) => accountCall(
-  '/api/v1/me/password', token, 'POST', { password, new: newPassword });
+  '/api/v1/me/password', token, 'POST',
+  password ? { password, new: newPassword } : { new: newPassword });
 
 // -- accounts and access (the admin's window, the project's Access window) ---
 
@@ -506,11 +510,13 @@ function hubPath(value) {
 }
 
 /**
- * What a `/start` document offers a page — two paths and a boolean — or nothing.
+ * What a `/start` document offers a page — two paths and two booleans — or nothing.
  *
  * `empty` is a field, not a gate: the list draws the block on every hub, and
  * whether the hub is empty is the door's condition (`HammerolaLogin` in
  * HammerolaEntry.jsx).
+ *
+ * `google` is whether the door draws `Sign in with Google`; read the same way.
  *
  * `empty === true`, not a truthy test: what arrives need not be the manifest,
  * and reading a stray truthy value as yes would show "nothing published here
@@ -524,7 +530,7 @@ export function startHint(manifest) {
   const skill = hubPath(manifest.skill);
   const client = hubPath(manifest.client);
   if (!skill || !client) return null;
-  return { skill, client, empty: manifest.empty === true };
+  return { skill, client, empty: manifest.empty === true, google: manifest.google === true };
 }
 
 /**

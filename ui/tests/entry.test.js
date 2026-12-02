@@ -59,7 +59,7 @@ vi.mock('../src/store.js', async (importOriginal) => ({
 
 import HammerolaEntry, {
   AccountMenu, agentBrief, arrange, folderOf, HammerolaLogin, HammerolaProjects,
-  parseLoginLink, relTime, REMOVE_TITLE, RevLine, VIEW_BODIES,
+  parseFragment, parseLoginLink, relTime, signInMessage, REMOVE_TITLE, RevLine, VIEW_BODIES,
 } from '../src/HammerolaEntry.jsx'
 import { READ_ONLY } from '../src/access.js'
 import { fresh, navigate } from '../src/address.js'
@@ -750,6 +750,57 @@ describe('a link with a one-time password', () => {
   })
 })
 
+describe('what Google\'s callback leaves in the address', () => {
+  const arrive = (hash) => {
+    window.history.replaceState(null, '', `/${hash}`)
+    return new HammerolaEntry({})
+  }
+
+  it('reads each value on its own', () => {
+    expect(parseFragment('#signin=no-account&email=a%2Bb%40example.com'))
+      .toEqual({ signin: 'no-account', email: 'a+b@example.com' })
+  })
+
+  it('stores a session as the token, wipes the address, and goes on to the list', () => {
+    const c = arrive('#session=abc-DEF_123')
+    expect(writeToken).toHaveBeenCalledWith('abc-DEF_123')
+    expect(c.state.token).toBe('abc-DEF_123')
+    expect(c.state.refused).toBe('')
+    expect(window.location.hash).toBe('')
+    const opened = page('abc-DEF_123')
+    loadIndex.mockResolvedValue([CARD])
+    HammerolaEntry.prototype.componentDidMount.call(opened)
+    expect(loadIndex).toHaveBeenCalledWith('abc-DEF_123')
+  })
+
+  it('says why a sign-in failed under the form, and wipes the address', () => {
+    const c = arrive('#signin=expired')
+    expect(c.state.refused).toBe('Sign-in took too long, try again')
+    expect(c.state.token).toBeNull()
+    expect(writeToken).not.toHaveBeenCalled()
+    expect(window.location.hash).toBe('')
+  })
+
+  it.each([
+    ['#signin=expired', 'Sign-in took too long, try again'],
+    ['#signin=cancelled', 'Sign-in was cancelled'],
+    ['#signin=google-unreachable', 'The hub could not reach Google'],
+    ['#signin=refused', "Google's answer did not check out"],
+    ['#signin=no-account&email=alice%40gmail.com', 'No account for alice@gmail.com on this hub. Ask its admin.'],
+    ['#signin=other-google-account',
+      "This account is linked to another Google account. Ask the hub's admin to delete and re-create it."],
+    ['#signin=google-refused&error=invalid_client',
+      "Google refused the hub's request (invalid_client); check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET"],
+  ])('%s is told as the exact sentence', (hash, sentence) => {
+    expect(signInMessage(parseFragment(hash))).toBe(sentence)
+  })
+
+  it('says nothing for a reason it does not know', () => {
+    expect(signInMessage(parseFragment('#signin=whatever'))).toBe('')
+    expect(arrive('#signin=whatever').state.refused).toBe('')
+  })
+})
+
 describe('arriving with a token already stored', () => {
   it('goes straight to the list without asking again', async () => {
     loadIndex.mockResolvedValue([CARD])
@@ -875,6 +926,21 @@ function drawnDoor(entryState) {
 }
 
 const fields = (tree) => collect(tree, (el) => (el.type === 'input' ? el : undefined))
+
+describe('the Google link on the door', () => {
+  const google = (hint) => links(drawnDoor({ start: hint }))
+    .filter((el) => el.props.href === '/auth/google')
+
+  it('is a plain link to /auth/google where the hub takes Google', () => {
+    const [link] = google({ ...FULL, google: true })
+    expect(link.props.children).toBe('Sign in with Google')
+  })
+
+  it('is not there where the hub does not, or has not answered', () => {
+    expect(google({ ...FULL, google: false })).toEqual([])
+    expect(google(null)).toEqual([])
+  })
+})
 
 describe('the block for an agent', () => {
   it('is on the door, line for line, when the hub says it has nothing', () => {
@@ -1798,6 +1864,19 @@ describe('the account menu', () => {
     await c.save()
     expect(changePassword).toHaveBeenCalledWith('session', 'old-pw', 'new-pass-1')
     expect(c.state.done).toBe('Password changed.')
+  })
+
+  it('asks for no current password of an account that has none, and sends none', async () => {
+    changePassword.mockResolvedValue({})
+    const c = menu({}, {
+      open: true, panel: 'password', fresh: 'new-pass-1', repeat: 'new-pass-1',
+      me: { login: 'alice', admin: false, token: null, has_password: false },
+    })
+    const asked = collect(c.render(), (el) => el.props.placeholder)
+    expect(asked).toEqual(['New password', 'Repeat'])
+    await c.save()
+    expect(changePassword).toHaveBeenCalledWith('session', '', 'new-pass-1')
+    expect(c.state.me.has_password).toBe(true)
   })
 
   it('shows the hub\'s sentence when it refuses a new password', async () => {

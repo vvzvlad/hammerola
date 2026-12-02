@@ -72,12 +72,12 @@ def test_a_login_is_unique(store):
 
 
 def test_the_admin_gets_a_fresh_one_time_password_until_they_set_their_own(store):
-    first = store.ensure_admin("owner")
-    second = store.ensure_admin("owner")
+    first = store.ensure_admin("owner", google=False)
+    second = store.ensure_admin("owner", google=False)
     assert first and second and first != second
     assert store.sign_in("owner", first, "eight-chars")[1] == LOGIN_WRONG
     assert store.sign_in("owner", second, "eight-chars")[1] is None
-    assert store.ensure_admin("owner") is None
+    assert store.ensure_admin("owner", google=False) is None
 
 
 def test_a_session_and_a_token_are_told_apart_and_a_session_is_stored_hashed(

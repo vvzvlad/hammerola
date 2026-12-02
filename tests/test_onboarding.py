@@ -68,7 +68,7 @@ def test_the_manifest_is_served_without_a_token(hub):
     assert with_token.json() == reply.json()
 
 
-def test_the_manifest_says_nothing_about_this_hub_but_whether_it_is_empty(
+def test_the_manifest_says_nothing_about_this_hub_but_whether_it_is_empty_or_takes_google(
         manifest):
     """THE ONE TEST THAT GUARDS THE DECISION.
 
@@ -76,17 +76,18 @@ def test_the_manifest_says_nothing_about_this_hub_but_whether_it_is_empty(
     would leak the size of the fleet and its growth rate; a project name or id is
     the prefix of every permanent URL that project will have, which `/index.json`
     is behind the token to withhold. So the shape is fixed: constants of the IMAGE,
-    and one boolean about this deployment.
+    and two booleans about this deployment.
 
     `skill_digest` and `client_version` are constants of the image like the three
     paths: two hubs on one image answer the same, and they change with the
     software, never with a push. `client_version` is also already inside the file
-    `client` serves to anyone. `empty` is the only field about the deployment, and
-    any new candidate has to make the same argument.
+    `client` serves to anyone. `empty` and `google` are the only fields about the deployment (`google` is
+    what `/auth/google` answers to anybody anyway), and any new candidate has to make the same argument.
     """
-    assert set(manifest) == {"empty", "skill", "client", "template",
+    assert set(manifest) == {"empty", "google", "skill", "client", "template",
                              "skill_digest", "client_version"}
     assert manifest["empty"] is True
+    assert manifest["google"] is False
     assert isinstance(manifest["empty"], bool)
     assert manifest["skill"] == onboarding.SKILL_URL
     assert manifest["client"] == onboarding.CLIENT_URL
@@ -124,7 +125,7 @@ def test_a_project_with_only_a_dev_build_is_not_empty(hub):
     the index.
     """
     assert hub.publish_dev("demo0002", good_build()).status_code == 201
-    assert hub.get("/start").json() == onboarding.manifest(empty=False)
+    assert hub.get("/start").json() == onboarding.manifest(empty=False, google=False)
     assert hub.index().json() == [], (
         "the premise of this test is gone: the dev slot now produces a card, "
         "and `empty` would agree with the index either way")
@@ -258,7 +259,7 @@ def test_any_change_to_any_file_of_the_skill_changes_the_manifests_digest(
 
     def stated():
         onboarding.skill_digest.cache_clear()
-        return onboarding.manifest(empty=True)[onboarding.SKILL_DIGEST_KEY]
+        return onboarding.manifest(empty=True, google=False)[onboarding.SKILL_DIGEST_KEY]
 
     seen = [stated()]
     reference.write_bytes(reference.read_bytes() + b"one more line\n")
@@ -1105,7 +1106,7 @@ def test_the_manifest_key_the_client_follows_is_the_one_the_hub_writes():
     from hammerola import setup
 
     assert setup.TEMPLATE_KEY == onboarding.TEMPLATE_KEY
-    assert onboarding.TEMPLATE_KEY in onboarding.manifest(empty=True)
+    assert onboarding.TEMPLATE_KEY in onboarding.manifest(empty=True, google=False)
 
 
 def test_the_two_keys_the_skill_command_follows_are_the_ones_the_hub_writes():
@@ -1120,7 +1121,7 @@ def test_the_two_keys_the_skill_command_follows_are_the_ones_the_hub_writes():
     """
     from hammerola import skill as client_skill
 
-    document = onboarding.manifest(empty=True)
+    document = onboarding.manifest(empty=True, google=False)
     assert client_skill.DIGEST_KEY == onboarding.SKILL_DIGEST_KEY
     assert client_skill.DIGEST_KEY in document
     assert client_skill.SKILL_KEY in document
@@ -1151,7 +1152,7 @@ def test_the_keys_and_the_bytes_the_update_command_follows_are_the_hubs_own():
     """
     from hammerola import update as client_update
 
-    document = onboarding.manifest(empty=True)
+    document = onboarding.manifest(empty=True, google=False)
     assert client_update.VERSION_KEY == onboarding.CLIENT_VERSION_KEY
     assert client_update.VERSION_KEY in document
     assert client_update.CLIENT_KEY in document
@@ -1178,7 +1179,7 @@ def test_the_version_the_manifest_states_is_the_one_inside_the_client_it_serves(
     inside = client_update._member_value(archive,
                                          client_update.VERSION_MEMBER,
                                          client_update.VERSION_NAME)
-    assert inside == onboarding.manifest(empty=True)[
+    assert inside == onboarding.manifest(empty=True, google=False)[
         onboarding.CLIENT_VERSION_KEY]
 
 
