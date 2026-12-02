@@ -20,6 +20,8 @@
 
 import React from 'react';
 
+import { AccessContext, accessOf } from './access.js';
+import { AccessWindow } from './accesswindow.jsx';
 import { navigate, PANE_NAME, paneHost, parse, respell, subscribe, unsubscribe } from './address.js';
 import { isEmpty } from './changeset.js';
 import DocShell, { DOCUMENTS_KIND } from './DocShell.jsx';
@@ -59,6 +61,9 @@ export default class BuildPage extends React.Component {
       pane: !this.inPane && at.split !== null ? at.path + at.split : null,
       meta: props.meta, token: readToken(), theme: readTheme(), builds: null, rename: null,
       files: false, set: null, commit: null,
+      // The role `builds.json` named for the token, and whether it said there
+      // is none (`accessOf`); `access` is the Access window.
+      role: null, roleless: false, access: false,
     };
     this.header = React.createRef();
     this.page = React.createRef();
@@ -75,8 +80,13 @@ export default class BuildPage extends React.Component {
     this.onHeader = () => { if (this.header.current) this.header.current.forceUpdate(); };
     this.shutHeader = () => { if (this.header.current) this.header.current.shut(); };
     this.shutPage = () => this.page.current.closeMenus();
-    // The list was read under the token, so it goes with it.
-    this.onToken = (token) => this.setState(token ? { token } : { token: null, builds: null });
+    // The list was read under the token, so it goes with it. Every token saved
+    // is read again, the same one included: a page drawn roleless under it
+    // offers to take a token, and the role has to come back from builds.json.
+    this.onToken = (token) => this.setState(token
+      ? { token, role: null, roleless: false }
+      : { token: null, builds: null, role: null, roleless: false },
+    () => { if (token) this.loadBuilds(); });
     this.onTheme = (value) => this.setState({ theme: writeTheme(value) });
     // The second view opens on what this one shows. Replace, never push: the
     // address bar follows the pair without a history entry for each move.
@@ -127,6 +137,7 @@ export default class BuildPage extends React.Component {
     // names another (a variant's row).
     this.onRename = (subject) => this.setState({ rename: { variant: pageVariant(PAGE, this.state.meta), ...subject } });
     this.onFiles = () => this.setState({ files: true });
+    this.onAccess = () => this.setState({ access: true });
     this.toast = (said) => this.page.current.toast(said);
     // A set emptied by Revert is no set: the window is on the page's revision
     // again, and what the last Commit said is moot.
@@ -154,7 +165,6 @@ export default class BuildPage extends React.Component {
 
   componentDidUpdate(prev, before) {
     const { token, theme } = this.state;
-    if (token && before.token !== token) this.loadBuilds();
     const frame = this.paneFrame.current;
     if (frame && (before.token !== token || before.theme !== theme)) {
       frame.contentWindow.postMessage({ hmrSettings: { theme, token } }, window.location.origin);
@@ -215,65 +225,82 @@ export default class BuildPage extends React.Component {
   }
 
   /** builds.json of the variant on screen, with the token, which it is behind
-   *  (`loadBuilds` in hub.js). A failure leaves the picker as it was; an
-   *  answer for a variant the page has left by the time it lands is dropped. */
+   *  (`loadBuilds` in hub.js), and the role in it. A failure leaves the picker
+   *  as it was, a 404 draws the page as for no token (`accessOf`); an answer
+   *  for a variant the page has left by the time it lands is dropped. */
   loadBuilds() {
     const { token, meta } = this.state;
     if (!token) return;
     const variant = pageVariant(PAGE, meta);
+    const current = () => !this.gone && token === this.state.token
+      && variant === pageVariant(PAGE, this.state.meta);
     loadBuilds(token, variant).then((builds) => {
-      if (!this.gone && variant === pageVariant(PAGE, this.state.meta)) this.setState({ builds });
-    }, (error) => console.warn('builds', error));
+      if (current()) this.setState({ builds, role: builds.role || null, roleless: false });
+    }, (error) => {
+      // 404 under a token: an account with no role on this project. The
+      // Access window shuts with the role, and does not open again by itself.
+      if (error.status === 404 && current()) this.setState({ builds: null, role: null, roleless: true, access: false });
+      else console.warn('builds', error);
+    });
   }
 
   render() {
-    const { meta, token, theme, builds, rename, files, set, commit, pane } = this.state;
+    const { meta, theme, builds, rename, files, set, commit, pane, access: accessOpen } = this.state;
+    const { token, readOnly } = accessOf(this.state);
     const Page = meta && meta.kind === DOCUMENTS_KIND ? DocShell : HammerolaViewer;
     // A first change starts a set only on the newest revision of a variant —
     // `latest`, or the revision builds.json calls that — never on a draft.
     const variant = pageVariant(PAGE, meta);
     const newest = !!meta && !meta.dev && (PAGE.slot === 'latest' || (!!builds && meta.commit === builds.latest));
     return (
-      <div style={{ ...css(ROOT), ...FONTS }}>
-        <style>{RENAME_CSS}</style>
-        {!this.inPane && (
-          <Header ref={this.header} meta={meta} token={token} theme={theme} builds={builds}
-                  parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
-                  onRename={this.onRename} onFiles={this.onFiles} shutPage={this.shutPage} />
-        )}
-        <div style={css(BODY)}>
-          {/* Always the first child, so that opening the second view does not
-              remount the page. */}
-          <div style={css(PAGE_HALF)}>
-            <Page ref={this.page} meta={meta} token={token} theme={theme} builds={builds}
-                  split={this.inPane || pane !== null} onSplit={this.inPane ? this.onUnsplit : this.onSplit}
-                  onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
-                  onRename={this.onRename} />
+      <AccessContext.Provider value={{ readOnly }}>
+        <div style={{ ...css(ROOT), ...FONTS }}>
+          <style>{RENAME_CSS}</style>
+          {!this.inPane && (
+            <Header ref={this.header} meta={meta} token={token} readOnly={readOnly} theme={theme} builds={builds}
+                    parts={this.parts} onToken={this.onToken} onTheme={this.onTheme}
+                    onRename={this.onRename} onFiles={this.onFiles} onAccess={this.onAccess}
+                    shutPage={this.shutPage} />
+          )}
+          <div style={css(BODY)}>
+            {/* Always the first child, so that opening the second view does not
+                remount the page. */}
+            <div style={css(PAGE_HALF)}>
+              <Page ref={this.page} meta={meta} token={token} readOnly={readOnly} theme={theme} builds={builds}
+                    split={this.inPane || pane !== null} onSplit={this.inPane ? this.onUnsplit : this.onSplit}
+                    onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
+                    onRename={this.onRename} />
+            </div>
+            {pane !== null && (
+              <iframe ref={this.paneFrame} name={PANE_NAME} src={pane} title="Second view" style={css(PANE_FRAME)} />
+            )}
           </div>
-          {pane !== null && (
-            <iframe ref={this.paneFrame} name={PANE_NAME} src={pane} title="Second view" style={css(PANE_FRAME)} />
+          {rename && (
+            <RenameWindow subject={rename}
+                          onSave={(name) => saveRename(PAGE.pid, rename, name, token, this.toast)}
+                          onClose={() => this.setState({ rename: null })} />
+          )}
+          {/* Keyed by the build on screen: another build taking its place opens
+              the window afresh on that build's files. A set keeps it on the
+              set's build, under the key it had when the set started there. */}
+          {files && token && (
+            <FilesWindow ref={this.filesWindow} key={set ? `${baseUrl(PAGE.pid, set.base)}#${set.base}` : filesId(PAGE, meta)}
+                         source={set ? baseUrl(PAGE.pid, set.base) : sourceUrl(PAGE, meta)} token={token} theme={theme}
+                         subtitle={[meta.project, set ? set.variant : variant,
+                           String((set ? set.base : meta.commit) || '').slice(0, 7)].filter(Boolean).join(' · ')}
+                         set={set} commit={commit}
+                         start={!readOnly && !set && newest ? { variant, base: meta.commit } : null}
+                         notNewest={!readOnly && !set && !newest ? { variant, href: renamedAddress(PAGE.pid, variant) } : null}
+                         readOnly={readOnly}
+                         onSet={this.onSet} onCommit={this.onCommit}
+                         toast={this.toast} onClose={() => this.setState({ files: false })} />
+          )}
+          {accessOpen && token && (
+            <AccessWindow pid={PAGE.pid} token={token} onClose={() => this.setState({ access: false })}
+                          onChanged={() => this.loadBuilds()} />
           )}
         </div>
-        {rename && (
-          <RenameWindow subject={rename}
-                        onSave={(name) => saveRename(PAGE.pid, rename, name, token, this.toast)}
-                        onClose={() => this.setState({ rename: null })} />
-        )}
-        {/* Keyed by the build on screen: another build taking its place opens
-            the window afresh on that build's files. A set keeps it on the
-            set's build, under the key it had when the set started there. */}
-        {files && token && (
-          <FilesWindow ref={this.filesWindow} key={set ? `${baseUrl(PAGE.pid, set.base)}#${set.base}` : filesId(PAGE, meta)}
-                       source={set ? baseUrl(PAGE.pid, set.base) : sourceUrl(PAGE, meta)} token={token} theme={theme}
-                       subtitle={[meta.project, set ? set.variant : variant,
-                         String((set ? set.base : meta.commit) || '').slice(0, 7)].filter(Boolean).join(' · ')}
-                       set={set} commit={commit}
-                       start={!set && newest ? { variant, base: meta.commit } : null}
-                       notNewest={!set && !newest ? { variant, href: renamedAddress(PAGE.pid, variant) } : null}
-                       onSet={this.onSet} onCommit={this.onCommit}
-                       toast={this.toast} onClose={() => this.setState({ files: false })} />
-        )}
-      </div>
+      </AccessContext.Provider>
     );
   }
 }

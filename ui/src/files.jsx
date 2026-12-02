@@ -19,6 +19,7 @@
 
 import React from 'react';
 
+import { READ_ONLY } from './access.js';
 import {
   bodyOf, changeRows, editText, entryKey, fileAt, isEmpty, markOf, messageOf, move, newFile, newFolder, normalText,
   notAPath, overlay, pathProblem, payload, putFile, remove, revert, revertAll, startSet, uploads, withMessage,
@@ -164,7 +165,8 @@ const rowStyle = (row, picked, narrow) => 'position:relative;display:flex;align-
  * window; `toast(said)`, the page's; `onClose()`. For editing: `set`, the change
  * set or null; `start`, `{variant, base}` where a first change may start one,
  * null where the window only shows; `notNewest`, `{variant, href}` of the line
- * that says why it only shows; `commit`, how the last Commit is going (`busy`
+ * that says why it only shows; `readOnly`, an account that may not change
+ * anything: the window only shows, and the line and the buttons say why; `commit`, how the last Commit is going (`busy`
  * with `step`, `since` and `unreachable`, or its end: `said`, `failed`,
  * `conflicts`); `onSet(set)` takes the set after an action, `onCommit(over)`
  * sends it.
@@ -760,6 +762,7 @@ export class FilesWindow extends React.Component {
     const off = !this.canEdit();
     const button = (label, onClick) => (
       <span key={label} onClick={off ? undefined : onClick}
+            title={this.props.readOnly ? READ_ONLY : undefined}
             style={css(`${BUTTON};height:30px${off ? OFF_BUTTON : ''}`)}>
         {label}
       </span>
@@ -949,7 +952,7 @@ export class FilesWindow extends React.Component {
 
   render() {
     const { narrow, picked, menu, form, drop, dropRow } = this.state;
-    const { notNewest } = this.props;
+    const { notNewest, readOnly } = this.props;
     const set = this.current();
     // Both panes always stand in the tree, a narrow window hiding one, so the
     // box CodeMirror is mounted in is never rebuilt under it.
@@ -972,7 +975,9 @@ export class FilesWindow extends React.Component {
             <span style={css(FILL)} />
             <span onClick={this.props.onClose} title="Close" style={css(CLOSE)}>&#10005;</span>
           </div>
-          {set ? <div style={css(INFO_STRIP)}>{editingLine(set.base, set.variant)}</div> : notNewest && (
+          {set ? <div style={css(INFO_STRIP)}>{editingLine(set.base, set.variant)}</div> : readOnly ? (
+            <div style={css(WARN_STRIP)}>{READ_ONLY}</div>
+          ) : notNewest && (
             <div style={css(WARN_STRIP)}>
               <span style={css('min-width:0')}>{notNewestLine(notNewest.variant)}</span>
               <a href={notNewest.href} style={css(OPEN_NEWEST)}>Open newest</a>

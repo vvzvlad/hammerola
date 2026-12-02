@@ -117,7 +117,7 @@ export function revisionPicker(v) {
                     {r.href
                       ? <a href={r.href} style={css(`${PICK};text-decoration:none;color:inherit`)}>{named}</a>
                       : <span onClick={r.onPick} style={css(PICK)}>{named}</span>}
-                    <span onClick={r.onShare} title="Share" style={css(r.shareIconStyle)}>
+                    <span onClick={r.onShare} title={r.shareTitle} style={css(r.shareIconStyle)}>
                       <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M8 10V1.8M5 4.8l3-3 3 3M3.5 7.5v6.5h9V7.5" /></svg>
                     </span>
                   </div>

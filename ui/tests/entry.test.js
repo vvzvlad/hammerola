@@ -61,6 +61,7 @@ import HammerolaEntry, {
   AccountMenu, agentBrief, arrange, folderOf, HammerolaLogin, HammerolaProjects,
   parseLoginLink, relTime, REMOVE_TITLE, RevLine, VIEW_BODIES,
 } from '../src/HammerolaEntry.jsx'
+import { READ_ONLY } from '../src/access.js'
 import { fresh, navigate } from '../src/address.js'
 import {
   AccountRefused, changePassword, issuePersonalToken, loadIndex, loadMe, loadStart,
@@ -1804,5 +1805,29 @@ describe('the account menu', () => {
     const c = menu({}, { open: true, panel: 'password', current: 'x', fresh: 'new-pass-1', repeat: 'new-pass-1' })
     await c.save()
     expect(c.state.failed).toBe('wrong password')
+  })
+})
+
+describe('the delete control for a read account', () => {
+  const card = (role) => ({ ...projectCard(CARD), role })
+  const control = (c) => collect(
+    Object.values(VIEW_BODIES).map((body) => body(c, c.props.projects)),
+    (el) => (el.props.title === READ_ONLY || el.props.title === REMOVE_TITLE ? el : undefined))
+  const press = (el) => el.props.onClick({ preventDefault() {}, stopPropagation() {} })
+
+  it('stays on its card, grey with the reason, and opens no confirmation', () => {
+    const c = listing(vi.fn(), { projects: [card('read')] })
+    const drawn = control(c)
+    expect(drawn.map((el) => el.props.title)).toEqual([READ_ONLY, READ_ONLY])
+    drawn.forEach(press)
+    expect(c.state.doomed).toBeNull()
+  })
+
+  it('opens it for write and admin', () => {
+    for (const role of ['write', 'admin']) {
+      const c = listing(vi.fn(), { projects: [card(role)] })
+      press(control(c)[0])
+      expect(c.state.doomed).toBe(CARD.pid)
+    }
   })
 })

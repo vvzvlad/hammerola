@@ -14,6 +14,7 @@
  * `narrow`, the catalogue, the shared `clearSection`) and lookups the component
  * also needs (`partRecord`, `fileList`, `noteFor`).
  */
+import { READ_ONLY } from './access.js';
 import { BAMBU_FORMAT } from './bambu.jsx';
 import { countedName, plateLabel } from './hub.js';
 import { SANS } from './style.jsx';
@@ -21,7 +22,7 @@ import { SANS } from './style.jsx';
 export function rowMenu(s, deps) {
   const {
     // -- what `computed()` has already worked out
-    tree, viewer, narrow, compared, zoned, catalogue, anyDownloads, fileHref, filesKey,
+    tree, viewer, readOnly, narrow, compared, zoned, catalogue, anyDownloads, fileHref, filesKey,
     plates, clearSection, stop, SECTION_ROW,
     // -- the lookups that stay beside the component
     noteFor, partRecord, fileList,
@@ -66,7 +67,8 @@ export function rowMenu(s, deps) {
   const note = noteFor(s.notes, mKey);
   // `href` turns the row into a real `<a download>` — see the files block
   // below — and `tone` is 'top' for a rule above the row, 'said' for a row that
-  // states something rather than doing it.
+  // states something rather than doing it, 'off' for one that is grey for this
+  // account (its `hint` says why).
   //
   // A row with `href` is controls side by side, the link and its Copy link
   // at the end (copylink.jsx), which may not sit inside the `<a>`: `rowStyle`
@@ -85,11 +87,12 @@ export function rowMenu(s, deps) {
       style: 'display:flex;align-items:center;gap:10px;'
         + (href ? 'flex:1;min-width:0;padding:7px 4px 7px 14px;' : 'padding:7px 14px;')
         + `text-decoration:none;font:400 12px ${SANS};`
-        + (tone === 'said' ? 'cursor:default;color:var(--text-faint)' : 'cursor:pointer;color:var(--text)')
+        + (tone === 'said' ? 'cursor:default;color:var(--text-faint)'
+          : tone === 'off' ? 'cursor:not-allowed;color:var(--text-faint)' : 'cursor:pointer;color:var(--text)')
         + (href ? '' : rule),
       rowStyle: href ? `display:flex;align-items:center${rule}` : '',
       copyStyle: href ? 'padding:7px 14px 7px 4px' : '',
-      onClick: tone === 'said'
+      onClick: tone === 'said' || tone === 'off'
         ? undefined
         : stop(() => { fn(); setState({ menu: null }); }),
     };
@@ -188,8 +191,9 @@ export function rowMenu(s, deps) {
       // - narrow: the toolbar drops every tool at that width and the crossing
       //   disarms the one in hand (`componentDidMount`);
       // - a comparison: the enclosing `compared` block (`toolsOff`).
+      // A `read` account has the row, grey, with the reason as its hint.
       ...(viewer || narrow || mNode.isNode ? [] : [
-        mi('Move', '', () => {
+        readOnly ? mi('Move', READ_ONLY, null, 'off') : mi('Move', '', () => {
           set({ sel: mNode.id, selName: mNode.name, tool: 'move',
                 expanded: expandedTo(mNode.id) });
           toast(armedSaid(mNode.id));

@@ -12,13 +12,14 @@
 
 import React from 'react';
 
+import { READ_ONLY } from './access.js';
 import { brandName } from './brand.js';
 import { filesOn } from './features.js';
 import { COMMENT_ICON, commentsButton } from './comments.jsx';
 import { headMenu, headRow } from './headmenu.jsx';
 import { PAGE, isPointerPage, loadVariants, pageVariant } from './hub.js';
 import {
-  ACCENT_BTN, HEADER_BAR, HEADER_RULE, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover,
+  ACCENT_BTN, HEADER_BAR, HEADER_RULE, LOCKED, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover,
 } from './panelstyle.js';
 import { Pencil, RENAME_HOST } from './rename.jsx';
 import { revisionView } from './revisionview.js';
@@ -35,6 +36,9 @@ const FOLDER_ICON = (
 const LOCK_ICON = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2.5" y="7" width="11" height="7" rx="1.5" /><path d="M5 7V4.8a3 3 0 0 1 6 0V7" /></svg>
 );
+const KEY_ICON = (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="5.5" cy="10.5" r="2.7" /><path d="M7.4 8.6L13.5 2.5M11 5l1.8 1.8" /></svg>
+);
 const MOON_ICON = (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M13.4 9.9A5.9 5.9 0 0 1 6.1 2.6 5.9 5.9 0 1 0 13.4 9.9z" /></svg>
 );
@@ -47,14 +51,14 @@ export const SHUT = { variantsOpen: false, headMenu: false, tokenPop: false, rev
 
 /**
  * The header's values. `s` is its state (`Header`), `p` what it is drawn from:
- * `meta`, `token`, `theme` and `builds` (BuildPage's) and `parts`
+ * `meta`, `token`, `readOnly`, `theme` and `builds` (BuildPage's) and `parts`
  * (the page's `headerParts()`).
  * `act` holds its doors: `stop`, `setState`, `shutPage`, `onToken(token)`,
- * `onTheme(theme)`, `onRename(subject)`, `onFiles()`.
+ * `onTheme(theme)`, `onRename(subject)`, `onFiles()`, `onAccess()`.
  */
 export function headerView(s, p, act) {
-  const { meta, token, theme, parts } = p;
-  const { stop, setState, shutPage, onToken, onTheme, onRename, onFiles } = act;
+  const { meta, token, readOnly, theme, parts } = p;
+  const { stop, setState, shutPage, onToken, onTheme, onRename, onFiles, onAccess } = act;
   const viewer = !token;
   const narrow = !!s.narrow;
   const variant = pageVariant(PAGE, meta);
@@ -105,6 +109,7 @@ export function headerView(s, p, act) {
   const cmp = rev.cmp || [];
   const { revRows, revEmpty } = revisionView({ cmp, tagsOnly: !!s.tagsOnly }, info, {
     stop, commitOf: rev.commitOf, toggleCmp: rev.toggleCmp, pick: rev.pick, href: rev.href,
+    readOnly,
     toggleTags: () => setState({ tagsOnly: !s.tagsOnly }),
     share: rev.share && ((id) => {
       setState(SHUT);
@@ -201,12 +206,26 @@ export function headerView(s, p, act) {
     }),
     filesBtnStyle: btn(false) + ';border:1px solid var(--line);background:var(--card-bg)',
 
+    // -- Access: who may clone and push this project (accesswindow.jsx). For
+    // `write` and the admin; a `read` account has it grey, in place, with the
+    // reason in its tooltip.
+    accessShown: !viewer,
+    accessTitle: readOnly ? READ_ONLY : 'Who has access to this project',
+    openAccess: readOnly ? undefined : stop(() => {
+      setState(SHUT);
+      shutPage();
+      onAccess();
+    }),
+    accessBtnStyle: btn(false, false, false, readOnly) + ';border:1px solid var(--line);background:var(--card-bg)',
+    accessRowStyle: headRow(false) + (readOnly ? `;${LOCKED}` : ''),
+
     // -- the token: the whole customer/viewer split, in one control. Save and
     // Remove write it here; BuildPage hands it down to the header and the page.
     viewer,
     tokenToggle: toggle('tokenPop', { tokenDraft: '' }),
     tokenBtnStyle: btn(false) + ';border:1px solid ' + (viewer ? 'var(--line);background:var(--card-bg)' : 'var(--accent-line);background:var(--accent-bg);color:var(--accent-text)'),
-    tokenLabel: viewer ? 'View only' : 'Editing on',
+    tokenLabel: viewer || readOnly ? 'View only' : 'Editing on',
+    readOnly,
     // What the token opens is the page's to say: each page opens different things.
     tokenHint: parts.tokenHint || '',
     tokenPopStyle: popover({
@@ -258,7 +277,8 @@ export function headerView(s, p, act) {
  * The header. Props: `meta`, `token`, `theme` and `builds` (BuildPage's);
  * `parts()`, the page's `headerParts()`; `onToken(token)` and `onTheme(theme)`,
  * the token and the theme taken; `onRename(subject)`, the rename window opened;
- * `onFiles()`, the Files window opened; `shutPage()`, the page's menus shut.
+ * `onFiles()`, the Files window opened; `onAccess()`, the Access window opened;
+ * `readOnly`, an account that may not write; `shutPage()`, the page's menus shut.
  * Nothing is drawn before a build.
  */
 export default class Header extends React.Component {
@@ -317,9 +337,9 @@ export default class Header extends React.Component {
 
   /** The values the header is drawn from (`headerView`). */
   view() {
-    const { meta, token, theme, builds } = this.props;
+    const { meta, token, readOnly, theme, builds } = this.props;
     return headerView(this.state, {
-      meta, token, theme, builds, parts: this.props.parts(),
+      meta, token, readOnly, theme, builds, parts: this.props.parts(),
     }, {
       stop: (fn) => (e) => { e.stopPropagation(); fn(e); },
       setState: (patch) => this.setState(patch),
@@ -328,6 +348,7 @@ export default class Header extends React.Component {
       onTheme: (value) => this.props.onTheme(value),
       onRename: (subject) => this.props.onRename(subject),
       onFiles: () => this.props.onFiles(),
+      onAccess: () => this.props.onAccess(),
     });
   }
 
@@ -368,6 +389,13 @@ export default class Header extends React.Component {
               </div>
             )}
 
+            {v.accessShown && !v.headFolded && (
+              <div onClick={v.openAccess} title={v.accessTitle} style={css(v.accessBtnStyle)}>
+                {KEY_ICON}
+                Access
+              </div>
+            )}
+
             {/* access: the token is what turns a viewer into the customer */}
             <div style={css(v.headWrapStyle)}>
               {!v.headFolded && (
@@ -378,12 +406,13 @@ export default class Header extends React.Component {
               )}
               <div onClick={(e) => e.stopPropagation()} style={css(v.tokenPopStyle)}>
                 <div style={css(`font:600 12.5px ${SANS};margin-bottom:4px`)}>
-                  {v.viewer ? 'Enter your token' : 'Editing is on'}
+                  {v.viewer ? 'Enter your token' : v.readOnly ? 'View only' : 'Editing is on'}
                 </div>
                 <div style={css(`font:400 11.5px/1.6 ${SANS};color:var(--text-soft);margin-bottom:9px`)}>
                   {v.viewer
                     ? v.tokenHint
-                    : 'The token is stored in this browser, for the whole site. Remove it to go back to viewing.'}
+                    : (v.readOnly ? 'This account may look at the project and clone it, not change it. ' : '')
+                      + 'The token is stored in this browser, for the whole site. Remove it to go back to viewing.'}
                 </div>
                 {v.viewer ? (
                   <>
@@ -421,6 +450,12 @@ export default class Header extends React.Component {
                 <div onClick={v.openFiles} style={css(v.headRowStyle)}>
                   {FOLDER_ICON}
                   Files
+                </div>
+              )}
+              {v.accessShown && (
+                <div onClick={v.openAccess} title={v.accessTitle} style={css(v.accessRowStyle)}>
+                  {KEY_ICON}
+                  Access
                 </div>
               )}
               <div onClick={v.tokenToggle} style={css(v.tokenRowStyle)}>

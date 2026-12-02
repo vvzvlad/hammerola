@@ -2,6 +2,7 @@
 password and the two kinds of file keys (SPEC 4, 7.5; `src/app.py`)."""
 
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -12,8 +13,8 @@ from loguru import logger
 
 from src import accounts
 from src.accounts import AccountsUnreadable
-from src.app import (GIT_NO_ROLE_TEXT, GIT_NO_TOKEN_TEXT, READ_ONLY_ERROR,
-                     create_server)
+from src.app import (GIT_NO_ROLE_TEXT, GIT_NO_TOKEN_TEXT,
+                     NO_SUCH_ACCOUNT_ERROR, READ_ONLY_ERROR, create_server)
 
 HEADER = "X-Hammerola-Token"
 AS_OWNER = {HEADER: TOKEN}
@@ -559,3 +560,14 @@ def test_the_admin_is_the_account_the_setting_names_and_no_other(hub_factory):
     assert other.get("/index.json", headers=AS_OWNER).json() == []
     assert "someone-else" in [row["login"] for row in
                               other.server.accounts.listing()]
+
+
+@pytest.mark.parametrize("name, path, text", [
+    ("READ_ONLY_ERROR", "ui/src/hub.js", READ_ONLY_ERROR),
+    ("NO_SUCH_ACCOUNT_ERROR", "ui/src/accesswindow.jsx", NO_SUCH_ACCOUNT_ERROR),
+])
+def test_the_pages_spell_the_hubs_sentences_as_it_does(name, path, text):
+    # The pages tell these two refusals from others by the hub's own words
+    # (hubTrouble's role 403, the Access window's 404 of Add).
+    source = (Path(__file__).resolve().parent.parent / path).read_text()
+    assert re.search(rf"{name} = '{re.escape(text)}';", source), (name, path)
