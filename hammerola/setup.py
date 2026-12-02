@@ -8,8 +8,8 @@ Neither publishes. The id is minted locally (SPEC §3.1). `create` reaches the
 hub only for the public starter template and never reads the token;
 `--no-template` needs no hub at all.
 
-The password is prompted for, never an argument (shell history, `ps`); it lives
-only in the two 0600 files, the settings and git's headers. The address may be
+The personal token is prompted for, never an argument (shell history, `ps`); it
+lives only in the two 0600 files, the settings and git's headers. The address may be
 an argument.
 """
 
@@ -25,7 +25,8 @@ from hammerola.sources import public_hub
 
 # Prompts, named so tests can drive them.
 HUB_PROMPT = "hub address"
-TOKEN_PROMPT = "hub password (not echoed): "
+TOKEN_PROMPT = ("personal token (the hub's page → account menu → Personal "
+                "token): ")
 PROXY_LOGIN_PROMPT = "proxy login"
 PROXY_PASSWORD_PROMPT = "proxy password (not echoed): "
 
@@ -68,7 +69,7 @@ def login(args) -> int:
     except HubError as error:
         raise HubError(f"{error}\n  Nothing was saved.") from error
     proxy_login, basic_auth = _proxy_credentials() if proxied else ("", "")
-    token = _password()
+    token = _token()
 
     # Checked against the hub before it is stored, and stored only if it
     # passes. A proxy that refuses its login is told apart by `check_token`.
@@ -76,9 +77,8 @@ def login(args) -> int:
         hub = Hub(url, token, timeout=QUERY_TIMEOUT, basic_auth=basic_auth)
         if not hub.check_token():
             raise HubError(
-                "the hub refused that password.\n"
-                "  It is one shared secret for the whole system, not a "
-                "per-person one — the same value the hub runs with.")
+                "the hub refused that token. Issue one in the account menu on "
+                "the hub's page.")
     except HubError as error:
         raise HubError(f"{error}\n  Nothing was saved.") from error
 
@@ -143,13 +143,13 @@ def _hub_address(given) -> str:
     return url.rstrip("/")
 
 
-def _password() -> str:
+def _token() -> str:
     try:
         token = getpass.getpass(TOKEN_PROMPT).strip()
     except EOFError as error:
         raise config.ConfigError(_NOTHING_TO_READ) from error
     if not token:
-        raise config.ConfigError("no password given; nothing was saved")
+        raise config.ConfigError("no token given; nothing was saved")
     # Both checks at the prompt: the file takes UTF-8, but a header value must
     # be latin-1. Otherwise `Hub.__init__` would refuse it with advice to run
     # `hammerola login`.
@@ -166,7 +166,7 @@ SKILL_NOT_INSTALLED = (
 
 
 _NOTHING_TO_READ = (
-    "`hammerola login` asks for the password on the terminal and there is "
+    "`hammerola login` asks for the personal token on the terminal and there is "
     "nothing to read.\n"
     "  On a machine being set up by a script, pass the values in the "
     "environment for\n"

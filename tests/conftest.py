@@ -15,20 +15,21 @@ import threading
 # Provide the required credential BEFORE any test module imports src.settings
 # (Settings() is instantiated at import time and would otherwise fail). CI arrives at the same
 # state by a different route, and `setdefault` is what makes the two compose: the test step in
-# both workflows passes `-e EDIT_TOKEN=...` on the `docker run` that starts the suite's
+# both workflows passes `-e HUB_ADMIN=...` on the `docker run` that starts the suite's
 # container, inside the step's `run:` body — so the variable is already in the environment
 # before pytest is invoked and this line leaves CI's value alone. It is NOT injected through a
 # workflow `env:` block: those carry the container names, NODE_IMAGE and the smoke gate's
 # SMOKE_* variables, none of which the suite reads.
 #
-# One line, because there is one secret for the whole system.
-os.environ.setdefault("EDIT_TOKEN", "test-token")
+# One line: the admin's login is the only variable a hub cannot start without.
+os.environ.setdefault("HUB_ADMIN", "owner")
 
 import pytest  # noqa: E402  (must come after the env assignment above)
 
 from harness import start_hub, stop_hub  # noqa: E402
 from process_limits import rlimits as _rlimits  # noqa: E402
 from src import jobs, onboarding  # noqa: E402
+from src.accounts import AccountStore  # noqa: E402
 from src.jobs import WORKER_THREAD_PREFIX  # noqa: E402
 
 
@@ -284,14 +285,7 @@ def onboarding_cache_sandbox():
 TEST_WORKER_POLL_SECONDS = 0.002
 
 
-@pytest.fixture
-def hub(tmp_path, monkeypatch):
-    """A live hub on an ephemeral port, with its own empty data directory.
-
-    Function-scoped on purpose: publication mutates a directory tree, a symlink
-    and two index files, so tests that shared one hub would depend on collection
-    order the moment one of them published anything.
-    """
+def _running_hub(tmp_path, monkeypatch):
     # BEFORE the pool exists, so every worker this hub starts is already waking
     # at the suite's interval rather than the deployment's.
     monkeypatch.setattr(jobs, "WORKER_POLL_SECONDS", TEST_WORKER_POLL_SECONDS)
@@ -300,6 +294,53 @@ def hub(tmp_path, monkeypatch):
         yield instance
     finally:
         stop_hub(instance)
+
+
+@pytest.fixture
+def hub(tmp_path, monkeypatch):
+    """A live hub on an ephemeral port, with its own empty data directory.
+
+    Function-scoped on purpose: publication mutates a directory tree, a symlink
+    and two index files, so tests that shared one hub would depend on collection
+    order the moment one of them published anything.
+    """
+    yield from _running_hub(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def closed_hub(tmp_path, monkeypatch):
+    """`hub`, with guest view off for every project as the hub ships it: what a
+    test of guest view, or of an account's page without a role, takes."""
+    yield from _running_hub(tmp_path, monkeypatch)
+
+
+# The store's own check, as the module defines it, which the fixture below puts back.
+_REAL_GUEST_VIEW = AccountStore.guest_view
+
+
+@pytest.fixture(autouse=True)
+def guest_view_on_everywhere(request):
+    """Guest view on for any pid, in every test that does not take `closed_hub`.
+
+    The suite asks for projects without an account in hundreds of places and the
+    pid is the test's own, so a row in `guests` would not do: a project that
+    arrives by `git push` skips `Hub.publish`. The check of the store is
+    replaced, for every hub a test starts, whichever fixture starts it.
+
+    Done by hand and not through `monkeypatch`: asking for that fixture here
+    would set it up before every module's own autouse fixtures and tear it down
+    after them, and a module that asserts its state is clean at its teardown
+    (tests/test_skill_pns.py) would meet its own monkeypatched state.
+
+    The class attribute is state of the process: it is checked clean BEFORE
+    each test and put back AFTER it, so a leak fails the test that finds it.
+    """
+    assert AccountStore.guest_view is _REAL_GUEST_VIEW, (
+        "an EARLIER test left the store's guest-view check replaced")
+    if "closed_hub" not in request.fixturenames:
+        AccountStore.guest_view = lambda self, pid: True
+    yield
+    AccountStore.guest_view = _REAL_GUEST_VIEW
 
 
 @pytest.fixture

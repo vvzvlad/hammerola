@@ -51,7 +51,12 @@ DRESSED_UP_404 = (404, "application/json", b'["not found"]')
 # alone reads it as the hub denying the job and kills a live build on it.
 GATEWAY_404 = (404, "application/json", b'{"detail": "Not Found"}')
 
-REFUSED = (403, "application/json", b'{"error": "unauthorized"}')
+REFUSED = (403, "application/json",
+           b'{"error": "invalid or missing X-Hammerola-Token"}')
+
+# What the hub answers an account that may look but not change.
+READ_ONLY = (403, "application/json",
+             b'{"error": "read-only access to this project"}')
 
 # The same status from something in front of the hub: what Traefik's
 # ipAllowList or a WAF answers. Not the hub's shape, so not the hub's verdict.
@@ -212,8 +217,28 @@ def test_a_403_IN_THE_HUBS_OWN_WORDS_is_final_and_is_never_retried(
     assert len(seen) == 1, seen
 
 
+def test_a_403_about_the_role_is_the_hubs_sentence_and_not_a_wrong_token(
+        quick, scripted):
+    """Run `hammerola login` again would send an agent with the `read` role
+    round in circles: the token is right, and the hub says what is missing."""
+    hub, seen = scripted([READ_ONLY])
+
+    with pytest.raises(HubError) as raised:
+        hub.await_job("job-1", timeout=10, grace=5)
+
+    assert "read-only access to this project" in str(raised.value)
+    assert "hammerola login" not in str(raised.value)
+    assert len(seen) == 1, seen
+
+
+def test_the_two_sentences_the_client_calls_the_tokens_are_the_hubs():
+    from src import app
+    assert hub_module.TOKEN_REFUSALS == (
+        f"invalid or missing {app.TOKEN_HEADER}", app.FILES_REFUSED_ERROR)
+
+
 def test_a_proxys_401_during_polling_is_transient(quick, scripted):
-    """The hub never answers 401, so this is the password proxy in front of it
+    """The hub answers no 401 outside /git/, so this is the password proxy in front of it
     — the one the push and every poll before it went through, with the same
     login, seconds earlier. Mid-wait it is the proxy blinking (a restart, a
     reload of its users), not a verdict on the login; one that persists ends
@@ -231,7 +256,7 @@ def test_a_STRANGERS_403_that_never_stops_still_ends_the_wait(quick, scripted):
     """The same rule as the 404, and it looks surprising until the sentence it
     would otherwise print is read out loud.
 
-    `UNAUTHORIZED` tells the author to replace the one secret of the system,
+    `UNAUTHORIZED` tells the author to replace the personal token,
     and a 403 is only the hub's verdict in the hub's own words: an allow-list
     or a WAF in front of it is not evidence about the token. Tolerated is not
     ignored, though: one that never stops ends the wait with the give-up

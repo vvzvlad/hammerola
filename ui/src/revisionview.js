@@ -17,11 +17,12 @@
  * `src/render.py` writes to builds.json.
  */
 import { PAGE, shortId, stamp } from './hub.js';
-import { BLANK_BOX, HIDDEN, IDLE, ON_ACCENT_EDGE } from './panelstyle.js';
+import { READ_ONLY } from './access.js';
+import { BLANK_BOX, HIDDEN, IDLE, LOCKED, ON_ACCENT_EDGE } from './panelstyle.js';
 import { MONO, SANS } from './style.jsx';
 
 export function revisionView(s, info, deps) {
-  const { stop, commitOf, toggleCmp, pick, share, href, toggleTags } = deps;
+  const { stop, commitOf, toggleCmp, pick, share, href, toggleTags, readOnly } = deps;
 
   const builds = Array.isArray(info.builds) ? info.builds : [];
   // A tag is a revision where the project's version changed (`tag` in
@@ -101,9 +102,13 @@ export function revisionView(s, info, deps) {
       // The Share window for this row's address: `latest` itself on that row,
       // the full commit on a revision. Not on `dev`, which has no permanent
       // address to give; the icon keeps its space there so rows line up. With
-      // no `commitOf` no row has one.
-      onShare: !commitOf || r.id === 'dev' ? undefined : stop(() => share(r.id)),
+      // no `commitOf` no row has one. A `read` account is handed no download
+      // keys, so the window would have nothing to share: the icon stays, grey,
+      // and does not open it.
+      onShare: !commitOf || r.id === 'dev' || readOnly ? undefined : stop(() => share(r.id)),
+      shareTitle: readOnly ? READ_ONLY : 'Share',
       shareIconStyle: !commitOf ? HIDDEN : 'width:22px;height:22px;flex:none;margin-left:4px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);cursor:pointer'
+        + (readOnly ? `;${LOCKED}` : '')
         + (r.id === 'dev' ? ';visibility:hidden;cursor:default' : ''),
     };
   });

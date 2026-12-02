@@ -1,6 +1,6 @@
 // The front page — the three things in it that are decisions rather than layout:
 // what a card of /index.json becomes, what order the list is in, and what
-// happens to a token between being typed and being stored.
+// happens to a token between being signed in and being stored.
 //
 // NOTHING IS RENDERED HERE, the same arrangement interface.test.js uses and for
 // the same reason: what is under test is a mapping, a comparator and a short
@@ -10,7 +10,7 @@
 // it.
 //
 // THE TOKEN PATH IS THE PART WORTH THE FILE, and it is one path rather than two:
-// `open()` is what both a stored token and a freshly typed one go through, so
+// `open()` is what both a stored token and a fresh sign-in's go through, so
 // what these tests pin is that its three answers stay distinguishable. A list
 // means signed in and stored; a 403 means refused, cleared and shown the door; a
 // hub that did not answer means neither — the token stays, because "we could not
@@ -38,6 +38,11 @@ vi.mock('../src/hub.js', async (importOriginal) => ({
   ...(await importOriginal()),
   loadIndex: vi.fn(),
   loadStart: vi.fn(async () => null),
+  signIn: vi.fn(),
+  loadMe: vi.fn(async () => ({ login: 'owner', admin: true, token: null })),
+  logout: vi.fn(async () => ({})),
+  issuePersonalToken: vi.fn(),
+  changePassword: vi.fn(),
 }))
 // The storage functions are stubbed and the VOCABULARY is not: `PROJECT_VIEWS`
 // and `PROJECT_SORTS` are what the component builds its tabs out of, so a copy
@@ -47,6 +52,11 @@ vi.mock('../src/store.js', async (importOriginal) => ({
   readToken: vi.fn(() => null),
   writeToken: vi.fn(),
   clearToken: vi.fn(),
+  clearSessionCookie: vi.fn(),
+  readClosedTried: vi.fn(() => false),
+  writeClosedTried: vi.fn(),
+  rememberReturnAddress: vi.fn(),
+  takeReturnAddress: vi.fn(() => null),
   readProjectView: vi.fn(() => null),
   readProjectSort: vi.fn(() => null),
   writeProjectView: vi.fn(),
@@ -54,14 +64,18 @@ vi.mock('../src/store.js', async (importOriginal) => ({
 }))
 
 import HammerolaEntry, {
-  agentBrief, arrange, folderOf, HammerolaLogin, HammerolaProjects, relTime,
-  REMOVE_TITLE, RevLine, VIEW_BODIES,
+  AccountMenu, agentBrief, arrange, CLOSED_ADDRESS, folderOf, HammerolaLogin, HammerolaProjects,
+  parseFragment, parseLoginLink, relTime, sameSiteAddress, signInMessage, REMOVE_TITLE, RevLine, VIEW_BODIES,
 } from '../src/HammerolaEntry.jsx'
+import { READ_ONLY } from '../src/access.js'
 import { fresh, navigate } from '../src/address.js'
-import { loadIndex, loadStart, projectCard, projectUrl, Unauthorized } from '../src/hub.js'
 import {
-  clearToken, readProjectSort, readProjectView, readToken, writeProjectSort,
-  writeProjectView, writeToken,
+  AccountRefused, changePassword, issuePersonalToken, loadIndex, loadMe, loadStart, logout,
+  projectCard, projectUrl, signIn, Unauthorized,
+} from '../src/hub.js'
+import {
+  clearSessionCookie, clearToken, readClosedTried, readProjectSort, readProjectView, readToken,
+  rememberReturnAddress, takeReturnAddress, writeClosedTried, writeProjectSort, writeProjectView, writeToken,
 } from '../src/store.js'
 import { guardSubscribers } from './addressguard.js'
 import { collect, links, texts, titles } from './eltree.js'
@@ -614,7 +628,7 @@ describe('relTime', () => {
 /** The page as `open`, `submit` and `signOut` see it. */
 function page(token = null) {
   const c = Object.create(HammerolaEntry.prototype)
-  c.state = { projects: null, token, busy: false, refused: '', start: null }
+  c.state = { projects: null, token, busy: false, refused: '', setPassword: false, start: null }
   c.setState = vi.fn((patch) => { c.state = { ...c.state, ...patch } })
   c.open = HammerolaEntry.prototype.open
   c.askStart = HammerolaEntry.prototype.askStart
@@ -622,25 +636,30 @@ function page(token = null) {
 }
 
 describe('signing in', () => {
-  it('stores the token only once the hub has answered with a list', async () => {
+  const as = (login = 'alice', password = 'pw-of-alice') => ({ login, password, newPassword: '' })
+
+  it('stores the session only once the hub has answered with a list', async () => {
+    signIn.mockResolvedValue({ token: 'session' })
     loadIndex.mockResolvedValue([CARD])
     const c = page()
-    await HammerolaEntry.prototype.submit.call(c, 'sekrit')
-    expect(loadIndex).toHaveBeenCalledWith('sekrit')
-    expect(writeToken).toHaveBeenCalledWith('sekrit')
-    expect(c.state.token).toBe('sekrit')
+    await HammerolaEntry.prototype.signIn.call(c, as())
+    expect(signIn).toHaveBeenCalledWith('alice', 'pw-of-alice', '')
+    expect(loadIndex).toHaveBeenCalledWith('session')
+    expect(writeToken).toHaveBeenCalledWith('session')
+    expect(c.state.token).toBe('session')
     expect(c.state.projects).toHaveLength(1)
     expect(c.state.busy).toBe(false)
     expect(c.state.refused).toBe('')
   })
 
-  it('stores NOTHING when the hub refuses it', async () => {
+  it('stores NOTHING when the hub refuses the stored session', async () => {
     // The one that matters. A token stored on a refusal would be retried on
     // every later page load, each time landing back on the sign-in screen, and
     // nothing would say the stored value is the problem.
+    signIn.mockResolvedValue({ token: 'session' })
     loadIndex.mockRejectedValue(new Unauthorized('403'))
     const c = page()
-    await HammerolaEntry.prototype.submit.call(c, 'wrong')
+    await HammerolaEntry.prototype.signIn.call(c, as())
     expect(writeToken).not.toHaveBeenCalled()
     expect(c.state.token).toBeNull()
     expect(c.state.projects).toBeNull()
@@ -648,14 +667,43 @@ describe('signing in', () => {
     expect(c.state.refused).toMatch(/refused/i)
   })
 
+  it('says the login or the password was wrong, and asks for no list', async () => {
+    signIn.mockRejectedValue(new AccountRefused('wrong login or password', 403,
+      { error: 'wrong login or password' }))
+    const c = page()
+    await HammerolaEntry.prototype.signIn.call(c, as())
+    expect(loadIndex).not.toHaveBeenCalled()
+    expect(c.state.refused).toBe('Wrong login or password.')
+    expect(c.state.busy).toBe(false)
+  })
+
+  it('turns the form to the new password when the hub wants one, spending nothing', async () => {
+    signIn.mockRejectedValue(new AccountRefused('set your own password', 403,
+      { error: 'set your own password', set_password: true }))
+    const c = page()
+    await HammerolaEntry.prototype.signIn.call(c, as('owner', 'one-time'))
+    expect(c.state.setPassword).toBe(true)
+    expect(c.state.refused).toBe('')
+    expect(loadIndex).not.toHaveBeenCalled()
+  })
+
+  it('shows the hub\'s own sentence for a new password that is too short', async () => {
+    signIn.mockRejectedValue(new AccountRefused(
+      'the new password is shorter than 8 characters', 422, {}))
+    const c = page()
+    await HammerolaEntry.prototype.signIn.call(c, { ...as(), newPassword: 'short' })
+    expect(c.state.refused).toBe('the new password is shorter than 8 characters')
+  })
+
   it('keeps the reader on the door when the hub could not be reached', async () => {
     // Distinct from a refusal, and the distinction is the reason `Unauthorized`
     // is a class rather than a status number compared at the call site: this
     // path must not clear anything.
     loadIndex.mockRejectedValue(new Error('offline'))
+    signIn.mockResolvedValue({ token: 'session' })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const c = page()
-    await HammerolaEntry.prototype.submit.call(c, 'sekrit')
+    await HammerolaEntry.prototype.signIn.call(c, as())
     expect(writeToken).not.toHaveBeenCalled()
     expect(clearToken).not.toHaveBeenCalled()
     expect(c.state.projects).toBeNull()
@@ -663,32 +711,167 @@ describe('signing in', () => {
     expect(c.state.refused).toMatch(/reach/i)
   })
 
-  it('does not ask the hub about an empty field', async () => {
+  it('does not ask the hub about an empty form', async () => {
     const c = page()
-    await HammerolaEntry.prototype.submit.call(c, '   ')
-    expect(loadIndex).not.toHaveBeenCalled()
+    await HammerolaEntry.prototype.signIn.call(c, as('  ', ''))
+    expect(signIn).not.toHaveBeenCalled()
     expect(c.state.refused).toBeTruthy()
-  })
-
-  it('trims before it asks, so the hub is asked about what will be stored', async () => {
-    // A pasted selection often carries a newline. Asking about one string and
-    // storing another would mean a token that verified and then failed.
-    loadIndex.mockResolvedValue([])
-    const c = page()
-    await HammerolaEntry.prototype.submit.call(c, '  sekrit\n')
-    expect(loadIndex).toHaveBeenCalledWith('sekrit')
-    expect(writeToken).toHaveBeenCalledWith('sekrit')
   })
 
   it('says it is working while it waits', async () => {
     let release
+    signIn.mockResolvedValue({ token: 'session' })
     loadIndex.mockReturnValue(new Promise((r) => { release = () => r([]) }))
     const c = page()
-    const done = HammerolaEntry.prototype.submit.call(c, 'sekrit')
+    const done = HammerolaEntry.prototype.signIn.call(c, as())
     expect(c.state.busy).toBe(true)
+    await vi.waitFor(() => expect(loadIndex).toHaveBeenCalled())
     release()
     await done
     expect(c.state.busy).toBe(false)
+  })
+})
+
+describe('a link with a one-time password', () => {
+  it('is read value by value, so a + of a login stays one', () => {
+    expect(parseLoginLink('#login=a%2Bb%40example.com&otp=0123abcd'))
+      .toEqual({ login: 'a+b@example.com', otp: '0123abcd' })
+    expect(parseLoginLink('#login=a+b&otp=x')).toEqual({ login: 'a+b', otp: 'x' })
+  })
+
+  it('is nothing unless it carries both', () => {
+    for (const hash of ['', '#', '#login=owner', '#otp=1', '#other=1', '#login=%E0%A4&otp=1']) {
+      expect(parseLoginLink(hash)).toBeNull()
+    }
+  })
+
+  it('fills the form in and wipes the address bar', () => {
+    window.history.replaceState(null, '', '/#login=owner&otp=0123abcd')
+    const c = new HammerolaEntry({})
+    expect(c.link).toEqual({ login: 'owner', otp: '0123abcd' })
+    expect(c.state.setPassword).toBe(true)
+    expect(window.location.hash).toBe('')
+    const screen = HammerolaEntry.prototype.render.call(c)
+    expect(screen.props).toMatchObject({ initialLogin: 'owner', initialPassword: '0123abcd', setPassword: true })
+  })
+})
+
+describe('what Google\'s callback leaves in the address', () => {
+  const arrive = (hash) => {
+    window.history.replaceState(null, '', `/${hash}`)
+    return new HammerolaEntry({})
+  }
+
+  it('reads each value on its own', () => {
+    expect(parseFragment('#signin=no-account&email=a%2Bb%40example.com'))
+      .toEqual({ signin: 'no-account', email: 'a+b@example.com' })
+  })
+
+  it('stores a session as the token, wipes the address, and goes on to the list', () => {
+    const c = arrive('#session=abc-DEF_123')
+    expect(writeToken).toHaveBeenCalledWith('abc-DEF_123')
+    expect(c.state.token).toBe('abc-DEF_123')
+    expect(c.state.refused).toBe('')
+    expect(window.location.hash).toBe('')
+    const opened = page('abc-DEF_123')
+    loadIndex.mockResolvedValue([CARD])
+    HammerolaEntry.prototype.componentDidMount.call(opened)
+    expect(loadIndex).toHaveBeenCalledWith('abc-DEF_123')
+  })
+
+  describe('on a closed address', () => {
+    const FROM = '/project/p1/latest/'
+
+    it('is returned to once the cookie is made: /api/v1/me with the session, then the same address', async () => {
+      takeReturnAddress.mockReturnValueOnce(FROM)
+      const c = arrive('#session=abc-DEF_123')
+      c.replace = vi.fn()
+      HammerolaEntry.prototype.componentDidMount.call(c)
+      await vi.waitFor(() => expect(c.replace).toHaveBeenCalledWith(FROM))
+      expect(writeToken).toHaveBeenCalledWith('abc-DEF_123')
+      expect(loadMe).toHaveBeenCalledWith('abc-DEF_123')
+      expect(loadIndex).not.toHaveBeenCalled()
+    })
+
+    it('is returned to even when /api/v1/me failed', async () => {
+      loadMe.mockRejectedValueOnce(new TypeError('offline'))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      takeReturnAddress.mockReturnValueOnce(FROM)
+      const c = arrive('#session=abc')
+      c.replace = vi.fn()
+      HammerolaEntry.prototype.componentDidMount.call(c)
+      await vi.waitFor(() => expect(c.replace).toHaveBeenCalledWith(FROM))
+    })
+
+    it('goes to the list when no address was kept, and does not take another site\'s', () => {
+      expect(arrive('#session=abc').returnTo).toBeNull()
+      for (const other of ['//evil.example/x', 'https://evil.example/', '/\\evil.example', '']) {
+        takeReturnAddress.mockReturnValueOnce(other)
+        expect(arrive('#session=abc').returnTo).toBeNull()
+      }
+      expect(sameSiteAddress(FROM)).toBe(FROM)
+    })
+
+    it('forgets the kept address when the sign-in was refused, and stays at the door', () => {
+      takeReturnAddress.mockReturnValueOnce(FROM)
+      const c = arrive('#signin=cancelled')
+      expect(takeReturnAddress).toHaveBeenCalledTimes(1)
+      expect(c.returnTo).toBeNull()
+    })
+  })
+
+  describe('Sign in with Google', () => {
+    const doorOf = (c) => {
+      const door = new HammerolaLogin({
+        ...HammerolaLogin.defaultProps, ...HammerolaEntry.prototype.render.call(c).props,
+        start: { google: true },
+      })
+      return links(door.render()).find((a) => a.props.href === '/auth/google')
+    }
+
+    afterEach(() => { window.history.replaceState(null, '', '/') })
+
+    it('keeps a closed address before leaving for Google', () => {
+      window.history.replaceState(null, '', '/project/p1/latest/?files=k')
+      doorOf(page(null)).props.onClick()
+      expect(rememberReturnAddress).toHaveBeenCalledWith('/project/p1/latest/?files=k')
+    })
+
+    it('keeps nothing on the front page itself, and drops an address an abandoned sign-in left', () => {
+      window.history.replaceState(null, '', '/')
+      const door = doorOf(page(null))
+      takeReturnAddress.mockClear()
+      door.props.onClick()
+      expect(rememberReturnAddress).not.toHaveBeenCalled()
+      expect(takeReturnAddress).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('says why a sign-in failed under the form, and wipes the address', () => {
+    const c = arrive('#signin=expired')
+    expect(c.state.refused).toBe('Sign-in took too long, try again')
+    expect(c.state.token).toBeNull()
+    expect(writeToken).not.toHaveBeenCalled()
+    expect(window.location.hash).toBe('')
+  })
+
+  it.each([
+    ['#signin=expired', 'Sign-in took too long, try again'],
+    ['#signin=cancelled', 'Sign-in was cancelled'],
+    ['#signin=google-unreachable', 'The hub could not reach Google'],
+    ['#signin=refused', "Google's answer did not check out"],
+    ['#signin=no-account&email=alice%40gmail.com', 'No account for alice@gmail.com on this hub. Ask its admin.'],
+    ['#signin=other-google-account',
+      "This account is linked to another Google account. Ask the hub's admin to delete and re-create it."],
+    ['#signin=google-refused&error=invalid_client',
+      "Google refused the hub's request (invalid_client); check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET"],
+  ])('%s is told as the exact sentence', (hash, sentence) => {
+    expect(signInMessage(parseFragment(hash))).toBe(sentence)
+  })
+
+  it('says nothing for a reason it does not know', () => {
+    expect(signInMessage(parseFragment('#signin=whatever'))).toBe('')
+    expect(arrive('#signin=whatever').state.refused).toBe('')
   })
 })
 
@@ -733,6 +916,26 @@ describe('arriving with a token already stored', () => {
 })
 
 describe('signing out', () => {
+  it('ends the sign-in at the hub and erases the cookie, then forgets the token', () => {
+    const c = page('sekrit')
+    HammerolaEntry.prototype.signOut.call(c)
+    expect(logout).toHaveBeenCalledWith('sekrit')
+    expect(clearSessionCookie).toHaveBeenCalled()
+    expect(clearToken).toHaveBeenCalled()
+  })
+
+  it('forgets everything in the browser even when the hub cannot be reached', async () => {
+    logout.mockRejectedValue(new TypeError('offline'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const c = page('sekrit')
+    c.state = { ...c.state, projects: [projectCard(CARD)] }
+    HammerolaEntry.prototype.signOut.call(c)
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith('logout', expect.any(TypeError)))
+    expect(clearSessionCookie).toHaveBeenCalled()
+    expect(clearToken).toHaveBeenCalled()
+    expect(c.state).toMatchObject({ token: null, projects: null })
+  })
+
   it('takes the token out of storage and the list off the screen', () => {
     // Both halves, because the list is the thing the token bought: clearing the
     // key while leaving the cards rendered would show a signed-out page full of
@@ -743,6 +946,78 @@ describe('signing out', () => {
     expect(clearToken).toHaveBeenCalled()
     expect(c.state.token).toBeNull()
     expect(c.state.projects).toBeNull()
+  })
+})
+
+// -- a project address the hub did not open -----------------------------------
+
+describe('the front page on the address of a closed project', () => {
+  const ADDRESS = '/project/p1/latest/'
+  const closedPage = (token) => {
+    const c = page(token)
+    c.reload = vi.fn()
+    return c
+  }
+
+  beforeEach(() => { window.history.replaceState(null, '', ADDRESS) })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('asks /api/v1/me once with the token, which sets the cookie, and reloads the address', async () => {
+    const c = closedPage('sekrit')
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    await vi.waitFor(() => expect(c.reload).toHaveBeenCalledTimes(1))
+    expect(writeClosedTried).toHaveBeenCalledWith(ADDRESS)
+    expect(loadMe).toHaveBeenCalledWith('sekrit')
+    expect(loadIndex).not.toHaveBeenCalled()
+  })
+
+  it('reloads even when /api/v1/me failed: the address is marked tried', async () => {
+    loadMe.mockRejectedValueOnce(new TypeError('offline'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const c = closedPage('sekrit')
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    await vi.waitFor(() => expect(c.reload).toHaveBeenCalledTimes(1))
+    expect(writeClosedTried).toHaveBeenCalledWith(ADDRESS)
+  })
+
+  it('does not try twice: the door says there is no such project', () => {
+    readClosedTried.mockReturnValueOnce(true)
+    const c = closedPage('sekrit')
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    expect(loadMe).not.toHaveBeenCalled()
+    expect(c.reload).not.toHaveBeenCalled()
+    expect(loadIndex).not.toHaveBeenCalled()
+    const screen = HammerolaEntry.prototype.render.call(c)
+    expect(screen.type.name).toBe('HammerolaLogin')
+    expect(screen.props.notice).toBe('No such project, or no access to it.')
+    expect(CLOSED_ADDRESS).toBe('No such project, or no access to it.')
+  })
+
+  it('shows the same line without a token, and asks for no list', () => {
+    const c = closedPage(null)
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    expect(loadMe).not.toHaveBeenCalled()
+    expect(loadIndex).not.toHaveBeenCalled()
+    expect(HammerolaEntry.prototype.render.call(c).props.notice).toBe(CLOSED_ADDRESS)
+    const door = new HammerolaLogin({ ...HammerolaLogin.defaultProps, notice: CLOSED_ADDRESS })
+    expect(texts(door.render())).toContain(CLOSED_ADDRESS)
+  })
+
+  it('reloads the same address after a sign-in, with the cookie it has made, and shows no list', async () => {
+    signIn.mockResolvedValue({ token: 'session' })
+    const c = closedPage(null)
+    await HammerolaEntry.prototype.signIn.call(c, { login: 'alice', password: 'pw-of-alice', newPassword: '' })
+    expect(writeToken).toHaveBeenCalledWith('session')
+    expect(loadMe).toHaveBeenCalledWith('session')
+    expect(c.reload).toHaveBeenCalledTimes(1)
+    expect(loadIndex).not.toHaveBeenCalled()
+    expect(c.state.projects).toBeNull()
+  })
+
+  it('says nothing of a closed address on the front page itself', () => {
+    window.history.replaceState(null, '', '/')
+    const c = closedPage(null)
+    expect(HammerolaEntry.prototype.render.call(c).props.notice).toBe('')
   })
 })
 
@@ -818,6 +1093,21 @@ function drawnDoor(entryState) {
 
 const fields = (tree) => collect(tree, (el) => (el.type === 'input' ? el : undefined))
 
+describe('the Google link on the door', () => {
+  const google = (hint) => links(drawnDoor({ start: hint }))
+    .filter((el) => el.props.href === '/auth/google')
+
+  it('is a plain link to /auth/google where the hub takes Google', () => {
+    const [link] = google({ ...FULL, google: true })
+    expect(link.props.children).toBe('Sign in with Google')
+  })
+
+  it('is not there where the hub does not, or has not answered', () => {
+    expect(google({ ...FULL, google: false })).toEqual([])
+    expect(google(null)).toEqual([])
+  })
+})
+
 describe('the block for an agent', () => {
   it('is on the door, line for line, when the hub says it has nothing', () => {
     const drawn = texts(drawnDoor({ start: AT }))
@@ -834,7 +1124,7 @@ describe('the block for an agent', () => {
     for (const line of agentBrief(FULL)) expect(drawn).not.toContain(line)
     expect(drawn).not.toContain('Nothing published here yet')
     expect(drawn).toContain('Sign in')
-    expect(fields(drawnDoor({ start: FULL }))).toHaveLength(1)
+    expect(fields(drawnDoor({ start: FULL }))).toHaveLength(2)
   })
 
   it('is not on the door when the hub was never asked', () => {
@@ -845,7 +1135,7 @@ describe('the block for an agent', () => {
     for (const line of agentBrief(AT)) expect(drawn).not.toContain(line)
     expect(drawn).not.toContain('Nothing published here yet')
     expect(drawn).toContain('Sign in')
-    expect(fields(drawnDoor({ start: null }))).toHaveLength(1)
+    expect(fields(drawnDoor({ start: null }))).toHaveLength(2)
   })
 
   it('builds every address out of the origin and the manifest paths', () => {
@@ -891,13 +1181,46 @@ describe('the block for an agent', () => {
   })
 
   it('carries no token and grows no field for one', () => {
-    // The secret goes from a person to a person; the block only says so. A
-    // field here would be a credential in whatever the reader pasted this into.
+    // The secret goes from a person to a person; the block only says where it
+    // is. A field here would be a credential in whatever the reader pasted this
+    // into.
     const copied = agentBrief(AT).join('\n')
-    expect(copied).toMatch(/ask the owner of this instance for the token/i)
+    expect(copied).toContain('Token: your personal token (account menu → Personal token)')
     expect(copied).not.toMatch(/EDIT_TOKEN/)
-    // One field on the whole screen, and it is the sign-in one.
-    expect(fields(drawnDoor({ start: AT }))).toHaveLength(1)
+    // Two fields on the whole screen, and they are the sign-in's: login and password.
+    expect(fields(drawnDoor({ start: AT }))).toHaveLength(2)
+  })
+
+  it('grows the two fields of a new password once the hub asks for one', () => {
+    const c = Object.create(HammerolaEntry.prototype)
+    c.state = {
+      projects: null, token: null, busy: false, refused: '', setPassword: true, start: null,
+    }
+    const screen = HammerolaEntry.prototype.render.call(c)
+    const drawn = HammerolaLogin.prototype.render.call(login(screen.props))
+    expect(fields(drawn)).toHaveLength(4)
+    expect(texts(drawn)).toContain('Set password and sign in')
+  })
+
+  it('refuses two new passwords that differ, without asking the hub', () => {
+    const onSubmit = vi.fn()
+    const c = login({ setPassword: true, onSubmit })
+    c.state = { ...c.state, login: 'owner', password: 'otp', fresh: 'abcdefgh', repeat: 'abcdefgX' }
+    c.submit()
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(c.state.mismatch).toBe(true)
+    c.state = { ...c.state, repeat: 'abcdefgh' }
+    c.submit()
+    expect(onSubmit).toHaveBeenCalledWith({ login: 'owner', password: 'otp', newPassword: 'abcdefgh' })
+  })
+
+  it('asks for the new password when both fields are empty, without asking the hub', () => {
+    const onSubmit = vi.fn()
+    const c = login({ setPassword: true, onSubmit })
+    c.state = { ...c.state, login: 'owner', password: 'otp', fresh: '', repeat: '' }
+    c.submit()
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(c.state.missing).toBe(true)
   })
 
   it('says nothing this page cannot say', () => {
@@ -925,37 +1248,23 @@ describe('the block for an agent', () => {
     expect(Object.values(screen.props)).not.toContain('sekrit')
     const drawn = texts(HammerolaLogin.prototype.render.call(login(screen.props)))
     expect(drawn.join('\n')).not.toContain('sekrit')
-    expect(drawn).toContain('Ask the owner of this instance for the token.')
+    expect(drawn).toContain(agentBrief(AT)[4])
   })
 })
 
-// -- the last line, which is the only one the two blocks differ in ----------
+// -- the last line: where the token is, never the token ---------------------
 
 describe('the last line of the brief', () => {
-  it('is the token, where a token was passed', () => {
-    // The four above it are the same four either way: what the list's copy is
-    // is the door's copy with the last line answered instead of deferred.
-    expect(agentBrief({ ...AT, token: 'sekrit' }))
-      .toEqual([...agentBrief(AT).slice(0, 4), 'Token: sekrit'])
+  it('points at the account menu', () => {
+    expect(agentBrief(AT)[4]).toBe('Token: your personal token (account menu → Personal token)')
   })
 
-  it('is the sentence, where none was', () => {
-    // Three ways of passing nothing, because the caller that has no token
-    // passes no key at all and the page's own default is an empty string. An
-    // empty `Token:` line would read as a hub with no secret on it.
-    for (const token of [undefined, null, '']) {
-      expect(agentBrief({ ...AT, token })).toEqual(agentBrief(AT))
-      expect(agentBrief({ ...AT, token }).join('\n')).not.toMatch(/^Token:/m)
-    }
-  })
-
-  it('puts it in that line and in no other', () => {
-    // The token is one line's worth of the block. An address that carried it as
-    // well would be a secret in a string somebody pastes into a browser bar,
-    // and it would still be there after the last line was cut.
-    const lines = agentBrief({ ...AT, token: 'sekrit' })
-    expect(lines.filter((line) => line.includes('sekrit'))).toEqual(['Token: sekrit'])
-    expect(agentBrief(AT).join('\n')).not.toMatch(/sekrit/)
+  it('carries no token, whatever the caller holds', () => {
+    // The block is pasted into chats and agents; a token printed in it would be
+    // a credential in a string nobody guards. The caller that still passes one
+    // gets the same lines.
+    expect(agentBrief({ ...AT, token: 'sekrit' })).toEqual(agentBrief(AT))
+    expect(agentBrief({ ...AT, token: 'sekrit' }).join('\n')).not.toMatch(/sekrit/)
   })
 })
 
@@ -1023,8 +1332,9 @@ describe('when the page asks the hub about itself', () => {
     // answer to. The door still works; there is simply no block on it.
     loadIndex.mockRejectedValue(new Error('offline'))
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    signIn.mockResolvedValue({ token: 'session' })
     const c = page()
-    await HammerolaEntry.prototype.submit.call(c, 'sekrit')
+    await HammerolaEntry.prototype.signIn.call(c, { login: 'alice', password: 'pw-of-alice', newPassword: '' })
     expect(loadStart).not.toHaveBeenCalled()
     expect(c.state.start).toBeNull()
   })
@@ -1198,11 +1508,10 @@ describe('copying the block', () => {
   })
 })
 
-// -- the footer of the list: one caption, and the same block with the token --
+// -- the footer of the list: one caption, and the same block ------------------
 //
-// The list is behind the token, so this is the one page in the bundle that can
-// print one — and the one whose reader is the owner who already has it. What is
-// pinned here is that the block is drawn from what the page was handed, that the
+// The list is behind an account, and its reader is the owner who already has
+// one. What is pinned here is that the block is drawn from what the page was handed, that the
 // lines it copies are the lines it drew, and that it is drawn ON EVERY HUB: the
 // door's `empty` is the door's, and a page that only offered the brief while the
 // list was empty would offer it for the one hour of a hub's life when nobody
@@ -1235,11 +1544,11 @@ describe('the caption under the list', () => {
 })
 
 describe('the block on the list', () => {
-  it('draws the brief with the token in it, under the caption', () => {
+  it('draws the brief, with no token in it, under the caption', () => {
     const c = list({ start: AT, token: 'sekrit' })
     const drawn = texts(c.render())
-    for (const line of agentBrief({ ...AT, token: 'sekrit' })) expect(drawn).toContain(line)
-    expect(drawn).toContain('Token: sekrit')
+    for (const line of agentBrief(AT)) expect(drawn).toContain(line)
+    expect(drawn.join('\n')).not.toContain('sekrit')
     // UNDER IT, in that order: the caption answers why a project is or is not
     // in the list above, and the block answers what to do next. Reversed, the
     // page offers the next step before saying what the step is about.
@@ -1248,11 +1557,9 @@ describe('the block on the list', () => {
     expect(at('Hand this to your agent')).toBeGreaterThan(at('git push'))
   })
 
-  it('says what pasting it costs, beside the button that offers to', () => {
-    // The warning the door's old rule carried, at the one place it is now true:
-    // these lines ARE a credential once they are out of this page.
+  it('says where the token is, beside the button that copies the lines', () => {
     const drawn = texts(list({ start: AT, token: 'sekrit' }).render())
-    expect(drawn.join('\n')).toMatch(/credential/)
+    expect(drawn.join('\n')).toMatch(/personal token/)
     expect(drawn).toContain('Copy')
   })
 
@@ -1264,20 +1571,17 @@ describe('the block on the list', () => {
     // page" is exactly the state this must not be limited to.
     const c = list({ start: FULL, token: 'sekrit', projects: [projectCard(CARD)] })
     const drawn = texts(c.render())
-    for (const line of agentBrief({ ...FULL, token: 'sekrit' })) expect(drawn).toContain(line)
-    expect(drawn).toContain('Token: sekrit')
+    for (const line of agentBrief(FULL)) expect(drawn).toContain(line)
     expect(drawn).toContain('Hand this to your agent')
   })
 
   it('is not there at all until the paths have come back', () => {
     // The one state that takes it down: a hub that was not asked, or answered
-    // something unreadable. There is nothing to print, and the token must not go
-    // on the screen without the lines it belongs to.
+    // something unreadable. There is nothing to print.
     const c = list({ start: null, token: 'sekrit', projects: [projectCard(CARD)] })
     const drawn = texts(c.render())
-    expect(drawn.join('\n')).not.toContain('sekrit')
     expect(drawn).not.toContain('Hand this to your agent')
-    for (const line of agentBrief({ ...AT, token: 'sekrit' })) expect(drawn).not.toContain(line)
+    for (const line of agentBrief(AT)) expect(drawn).not.toContain(line)
   })
 
   it('copies the lines it drew, and no others', async () => {
@@ -1289,9 +1593,9 @@ describe('the block on the list', () => {
     await c.copy()
     const drawn = texts(c.render())
     expect(writeText).toHaveBeenCalledWith(drawn.filter((line) => (
-      agentBrief({ ...AT, token: 'sekrit' }).includes(line)
+      agentBrief(AT).includes(line)
     )).join('\n'))
-    expect(writeText).toHaveBeenCalledWith(agentBrief({ ...AT, token: 'sekrit' }).join('\n'))
+    expect(writeText).toHaveBeenCalledWith(agentBrief(AT).join('\n'))
     expect(drawn).toContain('Copied')
   })
 
@@ -1655,5 +1959,120 @@ describe('a deletion the hub refused', () => {
     expect(c.state.failed).toBe('')
     expect(c.state.doomed).toBeNull()
     expect(onDelete).toHaveBeenCalledTimes(2)
+  })
+})
+
+// -- the account menu ---------------------------------------------------------
+
+/** The menu as React builds one, its state seeded and `setState` applied at once. */
+function menu(props, state) {
+  const c = new AccountMenu({ ...AccountMenu.defaultProps, token: 'session', ...props })
+  c.setState = vi.fn((patch) => {
+    c.state = { ...c.state, ...(typeof patch === 'function' ? patch(c.state) : patch) }
+  })
+  c.state = { ...c.state, ...state }
+  return c
+}
+
+describe('the account menu', () => {
+  it('shows the login closed, and the three rows open', () => {
+    const c = menu({}, { me: { login: 'alice', admin: false, token: null } })
+    expect(texts(c.render())).toEqual(['alice'])
+    c.state = { ...c.state, open: true }
+    const drawn = texts(c.render())
+    expect(drawn).toEqual(expect.arrayContaining(['Personal token', 'Change password', 'Sign out']))
+  })
+
+  it('asks the hub who this is with the session it holds', async () => {
+    loadMe.mockResolvedValue({ login: 'alice', admin: false, token: 'tok' })
+    const c = menu({})
+    await c.load()
+    expect(loadMe).toHaveBeenCalledWith('session')
+    expect(c.state.me.token).toBe('tok')
+  })
+
+  it('shows the personal token whenever it is asked for, with a Copy', () => {
+    const c = menu({}, {
+      open: true, panel: 'token', me: { login: 'alice', admin: false, token: 'tok-of-alice' },
+    })
+    const drawn = texts(c.render())
+    expect(drawn).toContain('tok-of-alice')
+    expect(drawn).toContain('Copy')
+    expect(drawn).toContain('Issue a new one')
+  })
+
+  it('offers to issue a first token where there is none', async () => {
+    issuePersonalToken.mockResolvedValue({ token: 'first' })
+    const c = menu({}, { open: true, panel: 'token', me: { login: 'alice', admin: false, token: null } })
+    expect(texts(c.render())).toContain('Issue token')
+    await c.issue()
+    expect(issuePersonalToken).toHaveBeenCalledWith('session')
+    expect(c.state.me.token).toBe('first')
+  })
+
+  it('says what a new token costs before it makes one', () => {
+    const c = menu({}, {
+      open: true, panel: 'token', confirm: true,
+      me: { login: 'alice', admin: false, token: 'old' },
+    })
+    expect(texts(c.render()))
+      .toContain('Every machine using the old token has to run hammerola login again')
+    expect(issuePersonalToken).not.toHaveBeenCalled()
+  })
+
+  it('changes the password with the current one, and refuses two that differ', async () => {
+    changePassword.mockResolvedValue({})
+    const c = menu({}, { open: true, panel: 'password', current: 'old-pw', fresh: 'new-pass-1', repeat: 'new-pass-2' })
+    await c.save()
+    expect(changePassword).not.toHaveBeenCalled()
+    expect(c.state.failed).toMatch(/differ/)
+    c.state = { ...c.state, repeat: 'new-pass-1' }
+    await c.save()
+    expect(changePassword).toHaveBeenCalledWith('session', 'old-pw', 'new-pass-1')
+    expect(c.state.done).toBe('Password changed.')
+  })
+
+  it('asks for no current password of an account that has none, and sends none', async () => {
+    changePassword.mockResolvedValue({})
+    const c = menu({}, {
+      open: true, panel: 'password', fresh: 'new-pass-1', repeat: 'new-pass-1',
+      me: { login: 'alice', admin: false, token: null, has_password: false },
+    })
+    const asked = collect(c.render(), (el) => el.props.placeholder)
+    expect(asked).toEqual(['New password', 'Repeat'])
+    await c.save()
+    expect(changePassword).toHaveBeenCalledWith('session', '', 'new-pass-1')
+    expect(c.state.me.has_password).toBe(true)
+  })
+
+  it('shows the hub\'s sentence when it refuses a new password', async () => {
+    changePassword.mockRejectedValue(new AccountRefused('wrong password', 403, {}))
+    const c = menu({}, { open: true, panel: 'password', current: 'x', fresh: 'new-pass-1', repeat: 'new-pass-1' })
+    await c.save()
+    expect(c.state.failed).toBe('wrong password')
+  })
+})
+
+describe('the delete control for a read account', () => {
+  const card = (role) => ({ ...projectCard(CARD), role })
+  const control = (c) => collect(
+    Object.values(VIEW_BODIES).map((body) => body(c, c.props.projects)),
+    (el) => (el.props.title === READ_ONLY || el.props.title === REMOVE_TITLE ? el : undefined))
+  const press = (el) => el.props.onClick({ preventDefault() {}, stopPropagation() {} })
+
+  it('stays on its card, grey with the reason, and opens no confirmation', () => {
+    const c = listing(vi.fn(), { projects: [card('read')] })
+    const drawn = control(c)
+    expect(drawn.map((el) => el.props.title)).toEqual([READ_ONLY, READ_ONLY])
+    drawn.forEach(press)
+    expect(c.state.doomed).toBeNull()
+  })
+
+  it('opens it for write and admin', () => {
+    for (const role of ['write', 'admin']) {
+      const c = listing(vi.fn(), { projects: [card(role)] })
+      press(control(c)[0])
+      expect(c.state.doomed).toBe(CARD.pid)
+    }
   })
 })

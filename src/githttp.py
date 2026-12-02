@@ -9,7 +9,7 @@ Only the three requests of git's smart protocol reach the backend
 (`smart_request`). For each of them the host:
 
 * starts `git http-backend` with a CLEAN environment, `store.git_environment`
-  plus the CGI variables, so EDIT_TOKEN never reaches git or a hook;
+  plus the CGI variables, so no token or secret of the hub reaches git or a hook;
 * gives it the server's git configuration through `GIT_CONFIG_COUNT`
   (`SERVER_CONFIG`), so the configuration lives in this file and changes with
   the image, with no repository on the volume to migrate;
@@ -49,8 +49,9 @@ SERVICES = (UPLOAD_PACK, RECEIVE_PACK)
 # the image, `/src` in CI's test container.
 HOOKS_DIR = Path(__file__).resolve().parent.parent / "githooks"
 
-# Who `http-backend` is told the request comes from. The token has been checked
-# by then, and `receive-pack` is enabled only when REMOTE_USER is set.
+# Who `http-backend` is told the request comes from. The role has been checked
+# by then (`HubHandler._serve_git`), and `receive-pack` is enabled only when
+# REMOTE_USER is set.
 REMOTE_USER = "hammerola"
 
 # Without a hook in `core.hooksPath` git accepts every push without a word;
@@ -87,6 +88,9 @@ class GitRequest:
 
     method: str
     pid: str
+    # `git-upload-pack` or `git-receive-pack`: what the request asks for, and
+    # so what role it needs.
+    service: str
     path_info: str
     query: str
 
@@ -112,10 +116,12 @@ def smart_request(method: str, rest: list[str], query: str):
         services = parse_qs(query).get("service") or []
         if len(services) != 1 or services[0] not in SERVICES:
             return None
-        return GitRequest(method, pid, f"/{pid}{REPO_SUFFIX}/info/refs",
+        return GitRequest(method, pid, services[0],
+                          f"/{pid}{REPO_SUFFIX}/info/refs",
                           f"service={services[0]}")
     if method == "POST" and len(tail) == 1 and tail[0] in SERVICES:
-        return GitRequest(method, pid, f"/{pid}{REPO_SUFFIX}/{tail[0]}", "")
+        return GitRequest(method, pid, tail[0],
+                          f"/{pid}{REPO_SUFFIX}/{tail[0]}", "")
     return None
 
 

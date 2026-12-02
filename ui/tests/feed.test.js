@@ -1,7 +1,7 @@
 // The project's comment queue on the build page.
 //
 // The rail reads the queue (`GET /api/v1/comments?project=<pid>`, under the
-// same EDIT_TOKEN the page already holds), and every claim below is about it:
+// same personal token the page already holds), and every claim below is about it:
 //
 //   * the queue is per PROJECT (SPEC 7A.3), so it is fetched once, refetched
 //     after a write, and NOT re-asked for on a revision switch;
@@ -982,5 +982,33 @@ describe('a comment on a document', () => {
         published: STAMP, view: null, camera: null },
       { text: 'look here', doc: NOTE.file, frame: 'text', quote: QUOTE, published: STAMP, view: null, camera: null },
     ])
+  })
+})
+
+// -- a read account ------------------------------------------------------------
+
+describe('closing a comment as a read account', () => {
+  const click = { stopPropagation: () => {} }
+  const row = (readOnly, over) => {
+    const c = page({ feed: [record(over)] })
+    c.props.readOnly = readOnly
+    c.resolveComment = vi.fn()
+    return { c, thread: c.computed().threads[0] }
+  }
+
+  it('is greyed in place, with the reason, and asks the hub for nothing', () => {
+    const { c, thread } = row(true)
+    thread.onResolve(click)
+    expect(c.resolveComment).not.toHaveBeenCalled()
+    expect([thread.resolveLocked, thread.resolveTitle]).toEqual([true, 'Read-only access'])
+  })
+
+  it('stays what it was for write, and for a comment already closed', () => {
+    const open = row(false)
+    open.thread.onResolve(click)
+    expect(open.c.resolveComment).toHaveBeenCalledWith('c1')
+    expect(open.thread.resolveLocked).toBe(false)
+    const closed = row(true, { status: 'resolved' })
+    expect(closed.thread.resolveLocked).toBe(false)
   })
 })

@@ -91,11 +91,19 @@ export const tab = (active) => `padding:5px 13px;border-radius:5px;font:500 12px
 export const OFF = 'color:var(--text-faint);cursor:default;pointer-events:none';
 
 /**
+ * A CONTROL THE ACCOUNT MAY NOT USE (`READ_ONLY` in access.js): grey like `OFF`,
+ * but it keeps pointer events, which a tooltip needs to say why; its handler is
+ * left out by whoever draws it.
+ */
+export const LOCKED = 'color:var(--text-faint);cursor:not-allowed;opacity:.6';
+
+/**
  * A HEADER BUTTON. `off` is a third state, beside resting and active, and it is
  * not `hide`: the button stays where the reader left it and stops working, as a
- * control out of service for now should (see `bannerSwitchStyle`).
+ * control out of service for now should (see `bannerSwitchStyle`). `locked` is
+ * the one an account may not use (`LOCKED`).
  */
-export const btn = (active, hide, off) => `display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:6px;font:500 12px ${SANS};cursor:pointer;border:1px solid ` + (active ? 'var(--accent-line);background:var(--accent-bg);color:var(--accent-text)' : 'transparent;color:var(--text-soft)') + (hide ? ';display:none' : '') + (off ? `;${OFF}` : '');
+export const btn = (active, hide, off, locked) => `display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:6px;font:500 12px ${SANS};cursor:pointer;border:1px solid ` + (active ? 'var(--accent-line);background:var(--accent-bg);color:var(--accent-text)' : 'transparent;color:var(--text-soft)') + (hide ? ';display:none' : '') + (off ? `;${OFF}` : '') + (locked ? `;${LOCKED}` : '');
 
 /* A card floating over the model — the new-build banner, the measurement. */
 export const chip = (show, bg, border, color) => 'pointer-events:auto;display:' + (show ? 'flex' : 'none') + `;align-items:center;gap:8px;padding:7px 12px;background:${bg};border:1px solid ${border};border-radius:7px;font:500 11.5px ${SANS};color:${color};box-shadow:0 2px 8px var(--shadow-soft)`;
@@ -183,6 +191,16 @@ export const IDLE = 'cursor:default';
 export const PILL = 'padding:4px 9px;border-radius:5px;cursor:pointer;user-select:none;';
 export const NOTE_BOX = 'margin-top:9px;padding:10px 11px;border-radius:6px;';
 export const DIALOG_BTN = 'display:flex;align-items:center;height:34px;padding:0 13px;border-radius:6px;';
+/** The window over the whole page (Access, Accounts), its card's box and its
+ *  fields; the buttons in it are `DIALOG_BTN`. */
+export const DIALOG_OVERLAY = 'position:fixed;inset:0;z-index:40;padding:20px;box-sizing:border-box;'
+  + 'display:flex;align-items:center;justify-content:center;background:var(--shadow)';
+export const DIALOG_BOX = `width:460px;max-width:100%;max-height:100%;overflow:auto;box-sizing:border-box;${CARD}`
+  + 'box-shadow:0 14px 44px var(--shadow);padding:22px 22px 18px;display:flex;flex-direction:column;gap:10px';
+export const DIALOG_BUTTON = `${DIALOG_BTN}user-select:none;cursor:pointer;font:600 12px ${SANS};`
+  + 'border:1px solid var(--line);background:var(--card-bg);color:var(--text)';
+export const DIALOG_FIELD = 'box-sizing:border-box;height:34px;padding:0 10px;border-radius:6px;'
+  + `font:500 12.5px ${MONO};color:var(--text);outline:none;border:1px solid var(--line);background:var(--sunken-bg)`;
 export const SEGMENTED = 'display:flex;background:var(--chip-bg);border-radius:6px;padding:2px;gap:2px';
 export const QUIET_BTN = `display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px;font:500 12px ${SANS};color:var(--text-soft);cursor:pointer;border:1px solid transparent`;
 export const HALF_BTN = `flex:1;padding:6px;text-align:center;border:1px solid var(--line);border-radius:5px;font:500 11px ${MONO};color:var(--text-soft);cursor:pointer;background:var(--card-bg)`;

@@ -100,7 +100,7 @@ def test_published_is_called_in_the_tree_with_the_environment_it_was_given(
     project = tree(tmp_path, """
         import json, os
         keys = ("HAMMEROLA_PROJECT", "HAMMEROLA_VARIANT", "HAMMEROLA_REVISION",
-                "BUILD_ENV_UPLOAD_KEY", "EDIT_TOKEN")
+                "BUILD_ENV_UPLOAD_KEY", "HUB_ADMIN")
         said = {key: os.environ.get(key) for key in keys}
         said["cwd"] = os.getcwd()
         with open(os.environ["BUILD_ENV_OUT"], "w") as handle:
@@ -119,7 +119,7 @@ def test_published_is_called_in_the_tree_with_the_environment_it_was_given(
     assert json.loads(out.read_text(encoding="utf-8")) == {
         "HAMMEROLA_PROJECT": "abc123def456", "HAMMEROLA_VARIANT": "ceiling",
         "HAMMEROLA_REVISION": "c0ffee", "BUILD_ENV_UPLOAD_KEY":
-        "key-for-the-site", "EDIT_TOKEN": None, "cwd": str(project.resolve())}
+        "key-for-the-site", "HUB_ADMIN": None, "cwd": str(project.resolve())}
     assert "published(): done" in outcome.log
 
 

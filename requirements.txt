@@ -30,20 +30,23 @@ pydantic-settings==2.7.0
 loguru==0.7.2
 
 # No HTTP client here on purpose. `src/` is stdlib-only above those three: ThreadingHTTPServer
-# serves the site, tarfile unpacks a push, email.parser handles multipart, and nothing in the
-# service ever makes an outbound request. httpx is what the TESTS use to drive a real socket,
-# so it lives in requirements-dev.txt — keeping it out of the image is one fewer package in the
-# runtime attack surface for no loss at all. Adding an outbound call to `src/` is what moves it
-# back up here, and nothing less than that.
+# serves the site, tarfile unpacks a push, email.parser handles multipart, and the outbound HTTP
+# requests go through `urllib.request`: the exchange of a code for an ID token with Google when
+# a hub is set up for Google sign-in (`src/googleauth.py`), and the calls to the KiCad sidecar at
+# `KICAD_URL` (`src/kicadcli.py`, from `src/docsbuild.py` and the build process). The other
+# thing that leaves the hub is `git push` of the backup copy (`src/mirror.py`). httpx is
+# what the TESTS use to drive a real socket, so it lives in requirements-dev.txt: keeping it
+# out of the image is one fewer package in the runtime attack surface for no loss at all.
+# Adding an HTTP client LIBRARY to `src/` is what moves it back up here, and nothing less than
+# that: the condition is a dependency, not a socket.
 #
-# `hammerola/` IS an outbound caller and does NOT move it, which is worth spelling out because
-# the sentence above reads like it should. Two reasons, and both have to hold: it is not the
-# SERVICE — nothing the hub runs imports it, it is the `hammerola` command that pushes a model
-# FROM the author's machine — and it makes its calls with `urllib.request`, so no HTTP client
-# library is imported anywhere in the image regardless. The condition the paragraph above names
-# is a dependency, not a socket. The client is stdlib-only for its own reason on top of that
-# (hammerola/__init__.py): it has to run under whatever python3 a laptop has, so it takes
-# nothing from this file at all — not even the three packages above it.
+# `hammerola/` IS an outbound caller too and does NOT move it, which is worth spelling out
+# because the sentence above reads like it should. Two reasons, and both have to hold: it is not
+# the SERVICE — nothing the hub runs imports it, it is the `hammerola` command that pushes a
+# model FROM the author's machine — and it makes its calls with `urllib.request`, so no HTTP
+# client library is imported anywhere in the image regardless. The client is stdlib-only for its
+# own reason on top of that (hammerola/__init__.py): it has to run under whatever python3 a
+# laptop has, so it takes nothing from this file at all — not even the three packages above it.
 
 # --- The CAD kernel ---------------------------------------------------------------------------
 # The geometry stack, and the whole reason this project exists as ONE artefact: the hub does not

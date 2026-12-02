@@ -26,17 +26,19 @@ to docker.
 """
 
 import ast
+import io
 import json
 from urllib.parse import urlsplit
 
 from ci.smoke import (BUILD_MARK, BUILD_PROBE_SOURCE, BUILD_TARGETS, CAD_SENTINEL,
                       COMPRESS_MARK, COMPRESS_PROBE_SOURCE, EXPECTED_TARGETS, GIT_HOOK,
                       GIT_MARK, GIT_POST_HOOK, GIT_PROBE_SOURCE, GIT_TARGETS, GIT_URL,
+                      OTP_PATTERN, SMOKE_ADMIN, SMOKE_PASSWORD,
                       SKILL_ARCHIVE_KEY, SKILL_ENTRY, SKILL_URL,
                       START_MARK, START_ORIGIN, START_PROBE_SOURCE,
                       START_ROUTES, TOKEN_HEADER, parse_cad_verdicts,
                       parse_marked_verdicts, parse_start_routes)
-from src import app, githttp, onboarding
+from src import accounts, app, githttp, onboarding
 from src.settings import Settings
 
 # What a real probe run answers with: the same shape CAD_PROBE_SOURCE builds — one key per
@@ -394,3 +396,21 @@ def test_the_program_the_compression_probe_fences_is_valid_python():
 
 def test_the_compression_probe_has_a_mark_of_its_own():
     assert COMPRESS_MARK not in (START_MARK, BUILD_MARK, GIT_MARK)
+
+
+def test_the_gate_signs_in_the_way_the_hub_announces_and_takes():
+    """Check (j) copies four things of the accounts: the announced line, the
+    login, the shortest password and the two paths its probe posts to. A drift
+    of any is a red gate over an image that is fine."""
+    line = io.StringIO()
+    accounts.announce_one_time_password(SMOKE_ADMIN, "0123abcd4567ef89", line)
+    assert OTP_PATTERN.search(line.getvalue())[1] == "0123abcd4567ef89"
+    assert len(SMOKE_PASSWORD) >= accounts.MIN_PASSWORD_CHARS
+    assert accounts.normalize_login(SMOKE_ADMIN) == SMOKE_ADMIN
+    posted = {"/api/v1/login", "/api/v1/me/token"}
+    for path in posted:
+        assert '"{}"'.format(path) in GIT_PROBE_SOURCE
+    for path in posted:
+        parts = path.strip("/").split("/")
+        assert any(app._route_rest(pattern, parts) is not None
+                   for pattern, _call in app.POST_ROUTES), path

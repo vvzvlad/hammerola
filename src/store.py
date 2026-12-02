@@ -70,8 +70,8 @@ A build published before git is a commit of `main` carrying the trailer
 its `.build.log` like any other build's.
 
 `compare/` is outside the build directories (SPEC 8A.3) for rights — a build
-directory opens its JSON and pictures to anybody with its address and the rest
-to the token or a key, a comparison is behind EDIT_TOKEN — and for caching: a
+directory opens its JSON and pictures to anybody with its address while guest view
+is on (else to a role) and the rest to a role or a key, a comparison is behind a role — and for caching: a
 build URL carries a year of `immutable`, while a comparison whose end is a
 pointer moves with the pointer. It is a cache written like a build (a staging
 directory beside the entry, then one rename); recomputing costs about as much
@@ -241,8 +241,8 @@ DRAFT_PREFIX = "refs/drafts/"
 IMPORT_TRAILER = "Hammerola-Import"
 
 # The only variables a git process the hub starts inherits from the hub: enough
-# to find programs and a home directory. EDIT_TOKEN in particular never reaches
-# git or a hook.
+# to find programs and a home directory. HUB_ADMIN and MIRROR_CREDENTIALS in
+# particular never reach git or a hook.
 GIT_INHERITED_VARIABLES = ("PATH", "HOME")
 
 # The project's own title, when somebody has renamed it (`hammerola rename`).
@@ -673,6 +673,11 @@ class Store:
     def repo_dir(self, pid: str) -> Path:
         """The project's bare git repository."""
         return self.repos_dir / f"{pid}{REPO_SUFFIX}"
+
+    def project_exists(self, pid: str) -> bool:
+        """Is there a project `pid`: its directory of builds, or its
+        repository (a project pushed to and never built has only the latter)."""
+        return (self.projects_dir / pid).is_dir() or self.repo_dir(pid).is_dir()
 
     def ensure_repo(self, pid: str) -> Path:
         """The project's repository, created empty if it is not there yet.
@@ -2074,7 +2079,7 @@ class Store:
         pdir = self.projects_dir / pid
         repo = self.repo_dir(pid)
         with self._repo_lock_for(pid), self._lock_for(pid):
-            if not pdir.is_dir() and not repo.is_dir():
+            if not self.project_exists(pid):
                 return None
             builds = len(self.builds_of(pid))
             if pdir.is_dir():

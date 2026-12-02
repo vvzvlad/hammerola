@@ -17,7 +17,7 @@ from harness import (DEFAULT_EXPORTS, TOKEN, good_build, meta_bytes, tar_gz,
 from loguru import logger
 
 from src import render
-from src.app import STATIC_DIR, files_key
+from src.app import STATIC_DIR
 
 IMMUTABLE = "public, max-age=31536000, immutable"
 IMMUTABLE_PRIVATE = "private, max-age=31536000, immutable"
@@ -430,7 +430,7 @@ def test_downloads_are_served_as_bytes(hub):
 
 # -- the files of a build: the token, or the key of that address --------------
 #
-# Everything but `.json` and `.png` leaves only to EDIT_TOKEN or to
+# Everything but `.json` and `.png` leaves only to an account with a role or to
 # `?files=<key>`, the key derived for the one address asked for. The page and
 # its pictures stay open: a link must show the model without a secret.
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
@@ -455,8 +455,8 @@ def _shipping(marker="a"):
                      "assembled_preview.png": PNG})
 
 
-def _key(build, pid="proj1"):
-    return files_key(TOKEN, pid, build)
+def _key(hub, build, pid="proj1"):
+    return hub.files_key(pid, build)
 
 
 def test_the_files_are_refused_without_the_token_or_a_key(hub):
@@ -482,12 +482,12 @@ def test_what_the_page_draws_and_shows_needs_neither(hub):
 def test_a_key_opens_the_files_of_its_own_address(hub):
     hub.publish("proj1", "abc123", _shipping())
     for name in CLOSED:
-        r = hub.get(f"/project/proj1/abc123/{name}?files={_key('abc123')}")
+        r = hub.get(f"/project/proj1/abc123/{name}?files={_key(hub, 'abc123')}")
         assert r.status_code == 200, name
         # The answer depends on what was presented, so no shared cache may
         # keep it for somebody who presented nothing.
         assert r.headers["Cache-Control"] == IMMUTABLE_PRIVATE, name
-    r = hub.get(f"/project/proj1/latest/lid.stl?files={_key('latest')}")
+    r = hub.get(f"/project/proj1/latest/lid.stl?files={_key(hub, 'latest')}")
     assert r.status_code == 200
     assert r.headers["Cache-Control"] == "no-cache"
 
@@ -495,16 +495,17 @@ def test_a_key_opens_the_files_of_its_own_address(hub):
 def test_a_key_opens_no_other_address(hub):
     hub.publish("proj1", "aaa111", _shipping("first"))
     hub.publish("proj1", "bbb222", _shipping("second"))
-    for path, key in (("/project/proj1/bbb222/lid.stl", _key("aaa111")),
-                      ("/project/proj1/latest/lid.stl", _key("bbb222")),
-                      ("/project/proj1/bbb222/lid.stl", _key("latest")),
+    for path, key in (("/project/proj1/bbb222/lid.stl", _key(hub, "aaa111")),
+                      ("/project/proj1/latest/lid.stl", _key(hub, "bbb222")),
+                      ("/project/proj1/bbb222/lid.stl", _key(hub, "latest")),
                       ("/project/proj1/bbb222/lid.stl", "0" * 32)):
         assert hub.get(f"{path}?files={key}").status_code == 403, (path, key)
 
 
 def test_the_owner_is_handed_every_key_and_the_volume_none(hub):
-    """`files_keys` rides on the answer under the token and is never written:
-    a key is derived from the secret and does not belong on the volume."""
+    """`files_keys` and `share_keys` ride on the answer to an account with a
+    role and are never written: a key is derived from the secret and does not
+    belong on the volume."""
     hub.publish("proj1", "aaa111", _shipping("first"))
     hub.publish("proj1", "bbb222", _shipping("second"))
     keys = hub.builds("proj1").json()["files_keys"]
@@ -513,8 +514,11 @@ def test_the_owner_is_handed_every_key_and_the_volume_none(hub):
     for build, key in keys.items():
         assert hub.get(f"/project/proj1/{build}/lid.stl?files={key}"
                        ).status_code == 200, build
+    shared = hub.builds("proj1").json()["share_keys"]
+    assert shared["aaa111"] == hub.files_key("proj1", "aaa111")
+    assert set(shared) == set(keys)
     on_disk = json.loads(hub.store.builds_json_path("proj1").read_bytes())
-    assert "files_keys" not in on_disk
+    assert "files_keys" not in on_disk and "share_keys" not in on_disk
 
 
 def test_a_picker_that_does_not_parse_goes_out_as_it_is(hub):

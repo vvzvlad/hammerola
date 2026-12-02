@@ -529,7 +529,8 @@ def child_environment(*, home, tmp, threads, kicad_url=None, extra=None):
 
     An allowlist, not a filter: a filter must be extended whenever a variable is
     added to the compose file, and nothing fails when it is not. The hub holds
-    EDIT_TOKEN (src/settings.py); nothing in it means anything to a build.
+    HUB_ADMIN and MIRROR_CREDENTIALS (src/settings.py); nothing in them means
+    anything to a build.
     `kicad_url`, the KiCad sidecar's address, is no credential: a build gets it
     as `KICAD_URL`, the children that never export a board do not. With it
     goes `KICAD_EXPORT_CACHE`, a directory in `tmp`: the check units' workers

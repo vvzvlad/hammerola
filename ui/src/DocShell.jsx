@@ -46,6 +46,7 @@
 
 import React from 'react';
 
+import { READ_ONLY } from './access.js';
 import { format, fresh, isNarrow, navigate, parse, respell, subscribe, unsubscribe, watchNarrow } from './address.js';
 import {
   closeComment, commentRail, composerCard, composerView, docComment, docDraft,
@@ -108,7 +109,7 @@ const BAR = `${BAR_LAYER}18`;
  * before each row's name (`documentRows`). Pure.
  */
 export function docBar({
-  meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure, onRename,
+  meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, readOnly, tools, tool, onComment, onMeasure, onRename,
   split, onSplit,
 }) {
   const measure = (tools && tools.measure) || null;
@@ -121,8 +122,9 @@ export function docBar({
     measureBtnStyle: btn(Boolean(measure && measure.on), false, !measure),
     tInsets: tools && tools.insets ? tools.insets.toggle : undefined,
     insetsBtnStyle: btn(Boolean(tools && tools.insets && tools.insets.on), false, !(tools && tools.insets)),
-    tComment: onComment,
-    commentBtnStyle: btn(tool === 'comment', viewer, !COMMENTABLE.has(doc.type)),
+    tComment: readOnly ? undefined : onComment,
+    commentBtnStyle: btn(tool === 'comment', viewer, !readOnly && !COMMENTABLE.has(doc.type), readOnly),
+    commentTitle: readOnly ? READ_ONLY : 'Comment',
     proposalBtnStyle: btn(false, viewer || !primitivesOn(), true),
     settingsBtnStyle: btn(false, false, true),
     tSplit: onSplit ? () => onSplit() : undefined,
@@ -143,7 +145,7 @@ export function docBar({
  * (KicadView.jsx); `viewsOpen` says the list is open, `onToggle` opens or
  * shuts it and `onClose` shuts it, from a click anywhere else on the page.
  * `tools` is what the open document's view told the bar it can do through
- * `onTools`; `narrow`, `viewer`, `tool` and `onComment` are `docBar`'s.
+ * `onTools`; `narrow`, `viewer`, `readOnly`, `tool` and `onComment` are `docBar`'s.
  * `comments` are the values
  * of the comments (`DocShell.comments`): what the open document is handed for
  * them (`docComment`), the composer's, the rail's and its button's, and the
@@ -154,12 +156,12 @@ export function docBar({
  * `docBar`'s.
  */
 export function DocPage({
-  meta, active, base, onPick, viewsOpen, onToggle, onClose, narrow, viewer, tools, onTools,
+  meta, active, base, onPick, viewsOpen, onToggle, onClose, narrow, viewer, readOnly, tools, onTools,
   tool, onComment, onMeasure, comments, toast, onRename, split, onSplit,
 }) {
   const doc = pickDocument(meta.documents, active);
   const renameDoc = onRename && ((one) => onRename({ kind: 'document', id: one.id, name: one.name }));
-  const bar = docBar({ meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, tools, tool, onComment, onMeasure,
+  const bar = docBar({ meta, doc, base, onPick, viewsOpen, onToggle, narrow, viewer, readOnly, tools, tool, onComment, onMeasure,
     onRename: renameDoc, split, onSplit });
   return (
     <div onClick={onClose} style={{ ...css(SHELL), ...FONTS }}>
@@ -366,7 +368,7 @@ export default class DocShell extends React.Component {
     const setState = (patch) => this.setState(patch);
     const { threads, openCount } = feedView(s, {
       meta: this.props.meta, catalogue: null, stop, node: () => null, set,
-      resolveComment: (id) => this.resolveComment(id),
+      resolveComment: (id) => this.resolveComment(id), readOnly: !!this.props.readOnly,
       openDoc: (id, patch) => {
         this.pick(id);
         this.set(patch);
@@ -411,7 +413,7 @@ export default class DocShell extends React.Component {
       comments: this.comments(),
       // The documents are open to every reader (`OPEN_SUFFIXES` and
       // `_listed_document` in src/app.py); the token opens the comments.
-      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens writing a comment' + (filesOn() ? ' and Files, the revision\'s files in git' : '') + '. Without one you can still read and download every document; the other files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
+      tokenHint: 'Your personal token, from the account menu on the hub\'s front page (or sign in there) — the same string `hammerola login` asks for. It opens writing a comment' + (filesOn() ? ' and Files, the revision\'s files in git' : '') + '. Without one you can still read and download every document; the other files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
       toast: (said) => this.toast(said),
     };
   }
@@ -420,7 +422,7 @@ export default class DocShell extends React.Component {
     const viewer = this.viewer();
     return <DocPage meta={this.props.meta} active={this.state.active}
                     base={PAGE.base} onPick={(id) => this.pick(id)}
-                    narrow={this.state.narrow} viewer={viewer}
+                    narrow={this.state.narrow} viewer={viewer} readOnly={!!this.props.readOnly}
                     tools={this.state.tools} onTools={this.onTools} viewsOpen={this.state.viewsOpen}
                     onToggle={(e) => {
                       e.stopPropagation();

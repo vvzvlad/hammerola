@@ -13,9 +13,11 @@ vi.mock('../src/hub.js', async (importOriginal) => ({
 }))
 
 import { PANE_NAME } from '../src/address.js'
+import { AccessWindow } from '../src/accesswindow.jsx'
 import BuildPage from '../src/BuildPage.jsx'
 import DocShell from '../src/DocShell.jsx'
 import HammerolaViewer from '../src/HammerolaViewer.jsx'
+import { FilesWindow } from '../src/files.jsx'
 import Header from '../src/Header.jsx'
 import { DEFAULT_VARIANT, loadBuilds } from '../src/hub.js'
 import { guardSubscribers } from './addressguard.js'
@@ -80,6 +82,96 @@ describe('the build page', () => {
     expect(loadBuilds).toHaveBeenCalledWith('sekrit', DEFAULT_VARIANT)
     expect(b.state.builds).toBe(LIST)
     expect(b.header.current.forceUpdate).toHaveBeenCalled()
+  })
+})
+
+describe('the role builds.json names', () => {
+  /** BuildPage that has read builds.json under its token, with the setState of a mounted one. */
+  const reading = (answer) => {
+    loadBuilds.mockReset()
+    if (answer instanceof Error) loadBuilds.mockRejectedValue(answer)
+    else loadBuilds.mockResolvedValue(answer)
+    const b = new BuildPage({ meta: MODEL })
+    Object.assign(b.state, { token: 'sekrit', theme: 'dark', files: true })
+    b.setState = (patch) => Object.assign(b.state, patch)
+    onTestFinished(() => { b.gone = true })
+    return b
+  }
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 0) })
+  const filesOf = (b) => collect(b.render(), (el) => (el.type === FilesWindow ? el : undefined))[0]
+  const pageOf = (b) => collect(b.render(), (el) => (el.type === HammerolaViewer ? el : undefined))[0]
+
+  it('takes the role of a 200 and draws a read account read-only, with Files unable to start a set', async () => {
+    const b = reading({ ...LIST, latest: MODEL.commit, role: 'read' })
+    b.loadBuilds()
+    await settle()
+    expect([b.state.role, b.state.roleless]).toEqual(['read', false])
+    expect(pageOf(b).props.readOnly).toBe(true)
+    expect([filesOf(b).props.start, filesOf(b).props.notNewest]).toEqual([null, null])
+  })
+
+  it('leaves Files able to start a set, or to point at the newest revision, for write', async () => {
+    const b = reading({ ...LIST, latest: MODEL.commit, role: 'write' })
+    b.loadBuilds()
+    await settle()
+    expect(pageOf(b).props.readOnly).toBe(false)
+    expect(filesOf(b).props.start).not.toBeNull()
+    const old = reading({ ...LIST, latest: 'ffffff0', role: 'write' })
+    old.loadBuilds()
+    await settle()
+    expect(filesOf(old).props.notNewest).not.toBeNull()
+    const grey = reading({ ...LIST, latest: 'ffffff0', role: 'read' })
+    grey.loadBuilds()
+    await settle()
+    expect(filesOf(grey).props.notNewest).toBeNull()
+  })
+
+  it('draws a 404 under a token as a page with none: no token handed down, no Files', async () => {
+    const b = reading(Object.assign(new Error('nope'), { status: 404 }))
+    b.loadBuilds()
+    await settle()
+    expect([b.state.roleless, b.state.role, b.state.builds]).toEqual([true, null, null])
+    const [header, page] = collect(b.render(), (el) => ([Header, HammerolaViewer].includes(el.type) ? el : undefined))
+    expect([header.props.token, page.props.token, page.props.readOnly]).toEqual([null, null, false])
+    expect(filesOf(b)).toBeUndefined()
+  })
+
+  it('keeps the page as it was for any other failure', async () => {
+    const b = reading(Object.assign(new Error('down'), { status: 502 }))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => vi.restoreAllMocks())
+    b.loadBuilds()
+    await settle()
+    expect([b.state.roleless, b.state.role]).toEqual([false, null])
+  })
+
+  it('reads builds.json again when the same token is saved on a roleless page, and stays roleless on a 404', async () => {
+    const b = reading(Object.assign(new Error('nope'), { status: 404 }))
+    b.setState = (patch, done) => { Object.assign(b.state, patch); if (done) done() }
+    Object.assign(b.state, { roleless: true, access: true })
+    b.onToken('sekrit')
+    expect(loadBuilds).toHaveBeenCalledWith('sekrit', DEFAULT_VARIANT)
+    await settle()
+    expect([b.state.roleless, b.state.access]).toEqual([true, false])
+    expect(collect(b.render(), (el) => (el.type === Header ? el : undefined))[0].props.token).toBeNull()
+  })
+
+  it('reads builds.json again when the Access window says the account\'s access changed', async () => {
+    const b = reading({ ...LIST, role: 'write' })
+    const window_ = collect((() => { b.state.access = true; return b.render() })(),
+      (el) => (el.type === AccessWindow ? el : undefined))[0]
+    loadBuilds.mockClear()
+    window_.props.onChanged()
+    expect(loadBuilds).toHaveBeenCalledWith('sekrit', DEFAULT_VARIANT)
+  })
+
+  it('reads builds.json again when the guest view switch changed, for the Share window\'s line', () => {
+    const b = reading({ ...LIST, role: 'write' })
+    const window_ = collect((() => { b.state.access = true; return b.render() })(),
+      (el) => (el.type === AccessWindow ? el : undefined))[0]
+    loadBuilds.mockClear()
+    window_.props.onGuest()
+    expect(loadBuilds).toHaveBeenCalledWith('sekrit', DEFAULT_VARIANT)
   })
 })
 

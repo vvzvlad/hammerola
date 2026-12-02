@@ -3624,7 +3624,7 @@ describe('another revision opening', () => {
 // -- and what survives closing the tab ----------------------------------------
 //
 // The hub keeps one document per project, read and written under the same
-// EDIT_TOKEN as the rest of the page and deleted only on request. Each claim can
+// token as the rest of the page and deleted only on request. Each claim can
 // fail silently: a load that adopts over live edits, a save that fires before
 // the load answers and destroys what it was about to read, and a delete that
 // clears one side of the pair.

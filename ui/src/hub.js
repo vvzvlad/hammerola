@@ -3,15 +3,17 @@
 // Kept out of the components because none of it is React and all of it is the
 // hub's contract. The URL scheme is the whole of the addressing (src/app.py):
 //
-//     /index.json                       what is on this hub -- EDIT_TOKEN. The
+//     /index.json                       what is on this hub -- an account, and
+//                                       the projects it has a role on. The
 //                                       guarded routes in this list are marked
-//                                       with the secret's name, as this one is;
-//                                       the comment, job and source APIs are
-//                                       guarded too and are simply not listed
+//                                       as this one is; the comment, job and
+//                                       source APIs are guarded too and are
+//                                       simply not listed
 //     /start                            where to get the skill and the client,
 //                                       and whether anything is published here
 //                                       yet -- PUBLIC. `meta.json` below is
-//                                       asked for without a token as well;
+//                                       asked for without a token as well,
+//                                       where guest view is on;
 //                                       what is special here is that the
 //                                       ANSWER is for a reader who has no
 //                                       token at all
@@ -20,28 +22,34 @@
 //     /project/<pid>/<slot>/            the page, where <slot> is a commit id
 //                                       or one of the two moving names
 //     /project/<pid>/<slot>/meta.json   this build: title, views, part catalogue
-//     /project/<pid>/builds.json        the picker: pointers plus the history
-//                                       -- EDIT_TOKEN
+//     /project/<pid>/builds.json        the picker: pointers plus the history,
+//                                       the asker's `role` and the keys of the
+//                                       files -- a role on the project
 //     /project/<pid>/variants.json      the project's variants, its branches:
-//                                       the default first -- PUBLIC
+//                                       the default first -- guest view, or a role
 //     /project/<pid>/v/<variant>/...    `builds.json`, `latest/` and `dev/` of
 //                                       a variant other than the default; a
 //                                       revision has one address whichever
 //                                       variants hold it (`buildPath`)
 //     /project/<pid>/<slot>/<view file> the geometry, ~2 MB of it
 //     /project/<pid>/<a>/compare/<b>/   the two documents of one comparison --
-//                                       EDIT_TOKEN, both of them; see the
+//                                       a role, both of them; see the
 //                                       section further down. The PAGE at that
 //                                       address is the page of build <a>, which
 //                                       is what `pageFrom` below reads off it
 //     /api/v1/projects/<pid>            DELETE: the project and everything under
-//                                       it -- EDIT_TOKEN. The one address here
+//                                       it -- `write`. The one address here
 //                                       that UNMAKES something
 //     /api/v1/projects/<pid>/names      POST: a new name for the project, a
 //                                       variant, a view or a document,
 //                                       committed to project.json on the
 //                                       variant's branch and published before
-//                                       the answer -- EDIT_TOKEN
+//                                       the answer -- `write`
+//     /api/v1/login                     POST: a login and a password, a browser
+//                                       sign-in back
+//     /api/v1/me                        GET: who this is, and the personal token
+//                                       /me/token POST: a new one;
+//                                       /me/password POST: a new password
 //
 // A comparison's SCENE is not fetched here: the viewport fetches it to render
 // it and hands the tree back on `hmr:model`.
@@ -241,16 +249,22 @@ export const loadMeta = (fresh, base) =>
  * answers and is never in the file on its volume: address -> the key that
  * opens that build's STEP, STL and 3MF in a link (`latest`, each revision of
  * `builds`, and `dev` while the slot is occupied). Absent when the hub could
- * not read its own file.
+ * not read its own file. `role` is the asker's: `read`, `write` or `admin`.
  */
-export const loadBuilds = (token, variant) =>
-  getJson(`${variantRoot(PAGE.pid, variant)}builds.json`, { headers: tokenHeader(token) });
+export async function loadBuilds(token, variant) {
+  const url = `${variantRoot(PAGE.pid, variant)}builds.json`;
+  const response = await fetch(url, { headers: tokenHeader(token) });
+  // The status rides on the error: the build page tells a 404 (an account with
+  // no role on this project) from every other failure (`accessOf`).
+  if (!response.ok) throw Object.assign(new Error(`${url} -> HTTP ${response.status}`), { status: response.status });
+  return response.json();
+}
 
 /**
  * The project's variants, `{default, variants: [{name, label}]}`, or null.
  *
  * Without the token, which this list does not need: a reader holding a link
- * sees and switches every variant. Null for any failure, since the page is
+ * to a project with guest view on sees and switches every variant. Null for any failure, since the page is
  * whole without a switcher.
  */
 export const loadVariants = (pid) =>
@@ -263,7 +277,8 @@ export const loadVariants = (pid) =>
 export class Unauthorized extends Error {}
 
 /**
- * Every project's card, as `Store._refresh_index` wrote them — BEHIND THE TOKEN.
+ * The cards of the projects this account has a role on, as
+ * `Store._refresh_index` wrote them, each with its `role` — BEHIND AN ACCOUNT.
  *
  * The only document on the service that enumerates what exists, so it is
  * guarded while a build page is not (src/app.py). This function is both the
@@ -282,6 +297,111 @@ export async function loadIndex(token) {
   if (!response.ok) throw new Error(`/index.json -> HTTP ${response.status}`);
   return response.json();
 }
+
+// -- the account -------------------------------------------------------------
+
+/** What the hub said about a refusal of the account routes: its own sentence. */
+export class AccountRefused extends Error {
+  constructor(message, status, body) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * One request to an account route. Resolves with the parsed body of a 2xx;
+ * rejects with `AccountRefused` (the hub's sentence, the status and the body,
+ * `set_password` among its fields) for any other answer the hub gave, and with
+ * whatever `fetch` threw when it gave none.
+ */
+async function accountCall(url, token, method, payload) {
+  const headers = { ...tokenHeader(token) };
+  if (payload !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+    cache: 'no-store',
+  });
+  let body = null;
+  try { body = await response.json(); } catch (error) { body = null; }
+  if (!response.ok) {
+    throw new AccountRefused((body && body.error) || `${url} -> HTTP ${response.status}`,
+      response.status, body);
+  }
+  return body;
+}
+
+/**
+ * `POST /api/v1/login`: the browser's sign-in, `{token}` on success. A
+ * one-time password comes with `newPassword`, which becomes the password; the
+ * hub refuses one without it with `set_password` in the body.
+ */
+export const signIn = (login, password, newPassword) => accountCall(
+  '/api/v1/login', null, 'POST',
+  newPassword ? { login, password, new: newPassword } : { login, password });
+
+/**
+ * `POST /api/v1/logout`: the hub forgets this browser sign-in and answers with
+ * the erasure of its cookie. The caller forgets the token and the cookie
+ * itself whatever this answers (`clearSessionCookie`, `clearToken`).
+ */
+export const logout = (token) => accountCall('/api/v1/logout', token, 'POST', {});
+
+/** `GET /api/v1/me`: `{login, admin, token, has_password}`; `token` is null before one was issued. */
+export const loadMe = (token) => accountCall('/api/v1/me', token, 'GET');
+
+/** `POST /api/v1/me/token`: a new personal token in place of the old one. */
+export const issuePersonalToken = (token) => accountCall('/api/v1/me/token', token, 'POST', {});
+
+/**
+ * `POST /api/v1/me/password`: the other browser sign-ins end with it. An
+ * account with no password (`has_password` false in `/me`) sends none.
+ */
+export const changePassword = (token, password, newPassword) => accountCall(
+  '/api/v1/me/password', token, 'POST',
+  password ? { password, new: newPassword } : { new: newPassword });
+
+// -- accounts and access (the admin's window, the project's Access window) ---
+
+const accountUrl = (login) => `/api/v1/accounts/${encodeURIComponent(login)}`;
+const membersUrl = (pid) => `/api/v1/projects/${encodeURIComponent(pid)}/members`;
+
+/** `GET /api/v1/accounts` (admin): `[{login, one_time, has_token, projects: {pid: role}}]`. */
+export const loadAccounts = (token) => accountCall('/api/v1/accounts', token, 'GET');
+
+/** `POST /api/v1/accounts` (admin): a new account, `{login, password}` with the one-time password. */
+export const createAccount = (token, login) => accountCall('/api/v1/accounts', token, 'POST', { login });
+
+/** `POST /api/v1/accounts/<login>/password` (admin): a new one-time password, `{login, password}`. */
+export const resetAccountPassword = (token, login) => accountCall(`${accountUrl(login)}/password`, token, 'POST', {});
+
+/** `DELETE /api/v1/accounts/<login>` (admin); the hub's own account answers 422. */
+export const deleteAccount = (token, login) => accountCall(accountUrl(login), token, 'DELETE');
+
+/**
+ * The link that carries a one-time password to the person it is for. Read by
+ * `parseLoginLink` on the front page; the fragment is never sent to the hub.
+ * The password is hex, so only the login needs escaping.
+ */
+export const oneTimeLink = (login, password) => (
+  `${window.location.origin}/#login=${encodeURIComponent(login)}&otp=${password}`);
+
+/** `GET /api/v1/projects/<pid>/members` (`write`): `{admin, members: [{login, role}], guest}`. */
+export const loadMembers = (token, pid) => accountCall(membersUrl(pid), token, 'GET');
+
+/** `POST /api/v1/projects/<pid>/guest` (`write`): guest view on or off, `{guest}`. */
+export const setGuestView = (token, pid, on) => accountCall(
+  `/api/v1/projects/${encodeURIComponent(pid)}/guest`, token, 'POST', { on });
+
+/** `POST /api/v1/projects/<pid>/members/<login>`: gives the role, or changes it. */
+export const setMember = (token, pid, login, role) => accountCall(
+  `${membersUrl(pid)}/${encodeURIComponent(login)}`, token, 'POST', { role });
+
+/** `DELETE /api/v1/projects/<pid>/members/<login>`: takes the role away. */
+export const removeMember = (token, pid, login) => accountCall(
+  `${membersUrl(pid)}/${encodeURIComponent(login)}`, token, 'DELETE');
 
 /**
  * A card's link: THE PROJECT, and never one of its pointers.
@@ -402,11 +522,13 @@ function hubPath(value) {
 }
 
 /**
- * What a `/start` document offers a page — two paths and a boolean — or nothing.
+ * What a `/start` document offers a page — two paths and two booleans — or nothing.
  *
  * `empty` is a field, not a gate: the list draws the block on every hub, and
  * whether the hub is empty is the door's condition (`HammerolaLogin` in
  * HammerolaEntry.jsx).
+ *
+ * `google` is whether the door draws `Sign in with Google`; read the same way.
  *
  * `empty === true`, not a truthy test: what arrives need not be the manifest,
  * and reading a stray truthy value as yes would show "nothing published here
@@ -420,7 +542,7 @@ export function startHint(manifest) {
   const skill = hubPath(manifest.skill);
   const client = hubPath(manifest.client);
   if (!skill || !client) return null;
-  return { skill, client, empty: manifest.empty === true };
+  return { skill, client, empty: manifest.empty === true, google: manifest.google === true };
 }
 
 /**
@@ -458,9 +580,9 @@ export async function loadStart() {
 //     /project/<pid>/<a>/compare/<b>/scene.json?v=<view>   both revisions and
 //                                                  the difference between them,
 //                                                  in the ordinary shape of a
-//                                                  view file           EDIT_TOKEN
+//                                                  view file           a role
 //     /project/<pid>/<a>/compare/<b>/report.json?v=<view>  what happened to each
-//                                                  part, as numbers    EDIT_TOKEN
+//                                                  part, as numbers    a role
 //
 // A comparison is of one VIEW (`?v=`): the scene is built from the two
 // revisions' view documents (`cadbuild/comparescene.py`), and each is cached
@@ -557,7 +679,13 @@ const tokenHeader = (token) => (token ? { 'X-Hammerola-Token': token } : {});
  */
 async function guarded(url, init) {
   const response = await fetch(url, { ...init, cache: 'no-store' });
-  if (response.status === 403) throw new Unauthorized(`${url} -> HTTP 403`);
+  if (response.status === 403) {
+    // A refusal by role is the hub's sentence, not a refused token: the reader
+    // is signed in and has nothing to sign in again for.
+    const said = await refusalOf(response, true);
+    if (said === READ_ONLY_ERROR) throw new Error(said);
+    throw new Unauthorized(`${url} -> HTTP 403`);
+  }
   return response;
 }
 
@@ -574,23 +702,44 @@ export const HUB_UNREACHABLE = 'Could not reach the hub';
 /** It answered 403. Unexported: `hubTrouble` is its only reader. */
 const HUB_REFUSED = 'The hub refused the token';
 
+/** The `error` of the hub's 403 for an account whose role on the project is
+ *  `read` (`_require_role` in src/app.py). The one 403 that is not a refused
+ *  token. */
+export const READ_ONLY_ERROR = 'read-only access to this project';
+
+/** The `error` of a reply's body, or '' where it has none. Never throws: a
+ *  proxy's HTML or an empty 502 says nothing. With `keep` the body is read off
+ *  a clone, for a reply somebody else reads after this. */
+async function refusalOf(response, keep = false) {
+  try {
+    const body = await (keep ? response.clone() : response).json();
+    return body && typeof body.error === 'string' ? body.error.trim() : '';
+  } catch (error) {
+    return '';
+  }
+}
+
 /**
  * One request that reports a dead hub instead of throwing at its caller.
  *
  * `{response}` or `{error}`, never both. Not `guarded`: here the 403 is a
  * sentence and the init goes out as written, except that the token is merged
  * into `headers` — so a caller's `Content-Type` survives and `FormData` goes
- * without one. The header is unconditional; `_authorized` in `src/app.py`
+ * without one. The header is unconditional; `_require` in `src/app.py`
  * refuses an empty token and a missing header alike.
+ *
+ * A 403 comes back with the hub's own sentence as `response.said`, which
+ * `hubTrouble` reads: the answer for a role and the answer for a token are
+ * both 403.
  */
 export async function askHub(url, token, init) {
   try {
-    return {
-      response: await fetch(url, {
-        ...init,
-        headers: { ...(init && init.headers), 'X-Hammerola-Token': token },
-      }),
-    };
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...(init && init.headers), 'X-Hammerola-Token': token },
+    });
+    if (response.status === 403) response.said = await refusalOf(response, true);
+    return { response };
   } catch (error) {
     return { error };
   }
@@ -603,11 +752,14 @@ export async function askHub(url, token, init) {
  * `ok` is a parameter because a POST that creates something answers 201, and
  * `failed` because the sentence is about what the CALLER was doing — "could not
  * load the comments" and "could not delete the proposal" are not one message.
- * The 403 is the only one the hub itself owns, so it is the only one shared.
+ * The 403 is the only one the hub itself owns, so it is the only one shared:
+ * the hub's sentence where the account has the role `read` (`READ_ONLY_ERROR`),
+ * a refused token otherwise.
  */
 export const hubTrouble = (response, ok, failed) => {
   if (response.status === ok) return null;
-  return response.status === 403 ? HUB_REFUSED : failed;
+  if (response.status !== 403) return failed;
+  return response.said === READ_ONLY_ERROR ? READ_ONLY_ERROR : HUB_REFUSED;
 };
 
 /**
@@ -650,14 +802,7 @@ export async function loadCompareReport(pid, a, b, view, token) {
  * replace the refusal with a parse error.
  */
 async function refusal(url, response) {
-  try {
-    const body = await response.json();
-    const said = body && typeof body.error === 'string' ? body.error.trim() : '';
-    if (said) return said;
-  } catch (error) {
-    // Nothing to add: the status below is what this reply amounts to.
-  }
-  return `${url} -> HTTP ${response.status}`;
+  return (await refusalOf(response)) || `${url} -> HTTP ${response.status}`;
 }
 
 /**

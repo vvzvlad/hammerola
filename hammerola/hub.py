@@ -8,15 +8,18 @@ python3 and self-updates as one file. httpx stays a dev dependency for the
 tests; the note in `requirements.txt` is about outbound calls from `src/`.
 
 THE PROTOCOL, as `src/app.py` and `src/jobs.py` define it. "Token" below is
-`X-Hammerola-Token: <EDIT_TOKEN>`, the hub's own header. The hub never reads
-`Authorization`: that header is left to a password proxy in front of it, and
-this client puts `Basic <HUB_BASIC_AUTH>` there on every request, public ones
-included, when that setting is present.
+`X-Hammerola-Token: <the account's personal token>` (kept as `EDIT_TOKEN`), the
+hub's own header. The hub reads `Authorization` only under `/git/`, and only
+when that header is absent; elsewhere it is left to a password proxy in front
+of it, and this client puts `Basic <HUB_BASIC_AUTH>` there on every request,
+public ones included, when that setting is present.
 
-A missing or wrong token is answered 403, never 401: a browser that gets a 401
-drops the credentials it holds for the proxy. So a 401 on any route is the
-proxy refusing its login (`PROXY_REFUSED`) and a 403 is the hub refusing its
-token (`UNAUTHORIZED`).
+A missing or wrong token is answered 403, never 401, on every route this module
+calls: a browser that gets a 401 drops the credentials it holds for the proxy.
+So a 401 on any of them is the proxy refusing its login (`PROXY_REFUSED`) and a
+403 is the hub refusing its token (`UNAUTHORIZED`) — or, when the body is the
+hub's own sentence about something else, an account that has no right to this
+(`read-only access to this project`): that sentence is printed as it is.
 
     POST /api/v1/compare/<pid>/<a>/<b>    Token -> 202 {"job", ...}: the hub
                                           measures two revisions in a job
@@ -45,13 +48,16 @@ browser fetches):
                                           `files_keys` is added by the hub as
                                           it answers: the key that opens each
                                           build's files in a link.
-    GET  /project/<pid>/variants.json     PUBLIC. `{default, variants:
+    GET  /project/<pid>/variants.json     Open while the project's guest view
+                                          is on, else a role. `{default, variants:
                                           [{name, label}]}`: the project's
                                           variants, the default first.
-    GET  /project/<pid>/<name>/meta.json  PUBLIC. One build's own record;
+    GET  /project/<pid>/<name>/meta.json  Open while guest view is on, else
+                                          a role. One build's own record;
                                           `<name>` is `dev`, `latest` or a
                                           revision.
-    GET  /project/<pid>/<name>/<file>     Any file the build ships. PUBLIC for
+    GET  /project/<pid>/<name>/<file>     Any file the build ships. Open (guest
+                                          view on, else a role) for
                                           the `.json` and `.png` ones —
                                           metrics.json and the pictures;
                                           Token for the rest — the STL, STEP
@@ -70,11 +76,13 @@ browser fetches):
 
 The one route asked for with NO token, because it is read before login:
 
-    GET  /start                           `{"empty", "skill", "client",
-                                          "template", "skill_digest"}` — three
-                                          relative paths, the digest of the
-                                          skill this hub ships, and whether it
-                                          has anything on it. `create` follows
+    GET  /start                           `{"empty", "google", "skill",
+                                          "client", "template", "skill_digest",
+                                          "client_version"}` — three relative
+                                          paths, the digest of the skill this
+                                          hub ships, the client's version,
+                                          whether it has anything on it and
+                                          whether it offers Google sign-in. `create` follows
                                           the `template` one; `skill` follows
                                           the other two.
 
@@ -88,7 +96,8 @@ The log of a revision, and the two routes that unmake something:
                                           gone, and the boolean is the only
                                           thing that says whether there was one
 
-Every guarded route checks the one secret, `EDIT_TOKEN`. Only "the hub could
+Every guarded route checks the token and the account's role on the project.
+Only "the hub could
 not be reached at all" is an exception of `_call`; each method decides what the
 status codes of its route mean.
 """
@@ -179,15 +188,24 @@ LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1", "[::1]")
 # and would otherwise fail later as a bare ValueError.
 ALLOWED_SCHEMES = ("http", "https")
 
-# What a 403 means on any guarded route: the hub refused its one secret, so one
-# remedy.
+# What a 403 means on a guarded route when the hub does not say otherwise: it
+# refused the token, so one remedy.
 UNAUTHORIZED = (
     "the hub refused the token (HTTP 403).\n"
     "  Run `hammerola login` to store the right one, or check EDIT_TOKEN in "
     "the environment.")
 
-# What a 401 means on any route. The hub never answers 401, so the request
-# stopped at a password proxy in front of it and the hub was never asked.
+# What the hub says when it refuses a token (`app.HubHandler._require`), and
+# when it refuses a closed file to a request with no role and no key
+# (`app.FILES_REFUSED_ERROR`): both are about the credential. Any other `error`
+# on a 403 is about the account's role. `tests/client/test_polling.py` compares
+# them with the hub's.
+TOKEN_REFUSALS = ("invalid or missing X-Hammerola-Token",
+                  "this link does not include the files of this build")
+
+# What a 401 means on any route but git's. The hub answers 401 only under
+# /git/, so here the request stopped at a password proxy in front of it and the
+# hub was never asked.
 PROXY_REFUSED = (
     "the password proxy in front of the hub refused its login and password "
     "(HTTP 401),\n"
@@ -379,7 +397,7 @@ class Hub:
         path = (f"/api/v1/compare/{urllib.parse.quote(pid)}"
                 f"/{urllib.parse.quote(old)}/{urllib.parse.quote(new)}")
         status, raw = self._call(path, method="POST")
-        _refuse_unauthorized(status)
+        _refuse_unauthorized(status, raw)
         if status != 202:
             raise HubError(
                 f"the hub answered HTTP {status} when asked to compare {old} "
@@ -400,7 +418,7 @@ class Hub:
             f"/api/v1/{urllib.parse.quote(kind)}{address.rstrip('/')}",
             method="POST", body=json.dumps(request).encode("utf-8"),
             content_type="application/json")
-        _refuse_unauthorized(status)
+        _refuse_unauthorized(status, raw)
         if status != 202:
             try:
                 reason = json.loads(raw.decode("utf-8"))["error"]
@@ -414,7 +432,7 @@ class Hub:
         """The picture a finished snapshot job drew."""
         status, raw = self._call(f"/api/v1/jobs/{urllib.parse.quote(job_id)}"
                                  f"/{SNAPSHOT_FILE}")
-        _refuse_unauthorized(status)
+        _refuse_unauthorized(status, raw)
         if status != 200:
             raise HubError(f"the hub answered HTTP {status} for the picture "
                            f"of job {job_id}", status)
@@ -425,7 +443,7 @@ class Hub:
     # raise that had an answer.
     def job(self, job_id: str) -> dict:
         status, raw = self._call(f"/api/v1/jobs/{urllib.parse.quote(job_id)}")
-        _refuse_unauthorized(status)
+        _refuse_unauthorized(status, raw)
         if status != 200:
             raise HubError(
                 f"the hub answered HTTP {status} for job {job_id}: "
@@ -435,7 +453,7 @@ class Hub:
     def job_log(self, job_id: str) -> str:
         status, raw = self._call(
             f"/api/v1/jobs/{urllib.parse.quote(job_id)}/log")
-        _refuse_unauthorized(status)
+        _refuse_unauthorized(status, raw)
         if status != 200:
             raise HubError(f"the hub answered HTTP {status} for the log of "
                            f"job {job_id}", status)
@@ -468,7 +486,7 @@ class Hub:
             return None, f"the hub could not be reached ({error})"
         mine = status in (403, 404) and _carries_the_hubs_error_shape(raw)
         if status == 403 and mine:
-            raise HubError(UNAUTHORIZED)
+            _refuse_unauthorized(status, raw)
         if status == 404 and mine:
             raise HubError(
                 f"the hub itself denies job {job_id} (HTTP 404, in its own "
@@ -660,7 +678,7 @@ class Hub:
         status, raw = self._call(path)
         if status == 404:
             return None
-        _refuse_unauthorized(status)
+        _refuse_unauthorized(status, raw)
         if status != 200:
             raise HubError(
                 f"the hub answered HTTP {status} for {path}: "
@@ -671,7 +689,8 @@ class Hub:
                    variant: str = DEFAULT_VARIANT):
         """One file out of a published build, or None when it is not there.
 
-        The same URL the viewer fetches. The JSON and PNG files are public; the
+        The same URL the viewer fetches. The JSON and PNG files are open to
+        whoever may look at the build (a role, or guest view on); the
         STEP, STL and 3MF are behind the token, which `_call` sends with every
         request. None for a 404, because "this revision ships no such file"
         (e.g. an old build without metrics.json) is an answer callers act on.
@@ -680,7 +699,7 @@ class Hub:
             f"{build_path(pid, name, variant)}{urllib.parse.quote(filename)}")
         if code == 404:
             return None
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code != 200:
             raise HubError(
                 f"the hub answered HTTP {code} for {name}/{filename} of {pid}")
@@ -695,7 +714,7 @@ class Hub:
         """
         code, raw = self._call(f"/api/v1/logs/{urllib.parse.quote(pid)}"
                                f"/{urllib.parse.quote(revision)}")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code == 404:
             raise HubError(
                 f"the hub has no build log for revision {revision} of {pid}.\n"
@@ -732,7 +751,7 @@ class Hub:
 
     def _project_reply(self, code: int, raw: bytes, pid: str,
                        verb: str) -> dict:
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code == 404:
             raise HubError(
                 f"the hub has no project {pid}.\n"
@@ -758,7 +777,7 @@ class Hub:
             query["since"] = since
         code, raw = self._call(
             f"/api/v1/comments?{urllib.parse.urlencode(query)}")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code != 200:
             raise HubError(
                 f"the hub answered HTTP {code} for the comment queue: "
@@ -780,7 +799,7 @@ class Hub:
         code, raw = self._call(
             f"/api/v1/comments/{urllib.parse.quote(cid)}/resolve",
             method="POST", body=body, content_type="application/json")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code == 404:
             raise HubError(
                 f"the hub has no comment {cid}.\n"
@@ -799,7 +818,7 @@ class Hub:
         which attachments exist before fetching them.
         """
         code, raw = self._call(f"/api/v1/comments/{urllib.parse.quote(cid)}")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code == 404:
             raise HubError(
                 f"the hub has no comment {cid}.\n"
@@ -819,7 +838,7 @@ class Hub:
         """
         code, raw = self._call(
             f"/api/v1/comments/{urllib.parse.quote(cid)}/{kind}")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code == 404:
             # The caller asks only after the record named the attachment, so a
             # 404 means the record and the volume disagree.
@@ -841,7 +860,7 @@ class Hub:
         an answer, not a failure. A refusal still raises: nothing was learned.
         """
         code, raw = self._call(f"/api/v1/proposals/{urllib.parse.quote(pid)}")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code == 404:
             return None
         if code != 200:
@@ -859,7 +878,7 @@ class Hub:
         """
         code, raw = self._call(
             f"/api/v1/proposals/{urllib.parse.quote(pid)}", method="DELETE")
-        _refuse_unauthorized(code)
+        _refuse_unauthorized(code, raw)
         if code != 200:
             raise HubError(
                 f"the hub refused to remove the proposal of {pid} with HTTP "
@@ -871,10 +890,10 @@ class Hub:
         """`GET /start` — the manifest of what a first run needs. NO TOKEN.
 
         `create`, `skill` and `update` work against a hub the machine is not
-        logged in to. The reply is `{"empty", "skill", "client", "template",
-        "skill_digest", "client_version"}`: three relative paths, the skill's
-        digest, the client's version and one boolean about the hub (see
-        `src/onboarding.py`).
+        logged in to. The reply is `{"empty", "google", "skill", "client",
+        "template", "skill_digest", "client_version"}`: three relative paths,
+        the skill's digest, the client's version and two booleans about the hub
+        (see `src/onboarding.py`).
         """
         code, raw = self._call(START_PATH)
         if code == 401:
@@ -1040,17 +1059,36 @@ def _carries_the_hubs_error_shape(raw: bytes) -> bool:
     return isinstance(payload, dict) and "error" in payload
 
 
-def _refuse_unauthorized(status: int) -> None:
-    """Raise for the two refusals a guarded route can meet; otherwise return.
+def _refuse_unauthorized(status: int, raw: bytes) -> None:
+    """Raise for the refusals a guarded route can meet; otherwise return.
 
-    401 is a password proxy in front of the hub refusing its login, since the
-    hub never answers 401; 403 is the hub refusing its token. The body is not
-    read: a proxy's refusal is not JSON.
+    401 is a password proxy in front of the hub refusing its login, since these
+    routes never answer 401; 403 is the hub refusing the token, or — when its
+    JSON body carries an `error` other than the token's refusal — the account's
+    role, in the hub's own words. A 403 without such a body is the token's.
     """
     if status == 401:
         raise HubError(PROXY_REFUSED, status)
     if status == 403:
+        sentence = _role_refusal(raw)
+        if sentence is not None:
+            raise HubError(f"the hub refused this: {sentence} (HTTP 403).",
+                           status)
         raise HubError(UNAUTHORIZED, status)
+
+
+def _role_refusal(raw: bytes):
+    """The hub's sentence of a 403 that is not about the token, or None."""
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    if not isinstance(error, str) or error in TOKEN_REFUSALS:
+        return None
+    return quoted(error)
 
 
 def _origin(url: str):

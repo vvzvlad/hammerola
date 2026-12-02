@@ -224,10 +224,22 @@ describe('the pencils', () => {
     const [pencil] = collect(row, (el) => (el.type === Pencil ? el : undefined))
     const click = { preventDefault: vi.fn(), stopPropagation: vi.fn() }
 
-    Pencil(pencil.props).props.onClick(click)
+    // The pencil is a consumer of the reader's access (access.js); what it
+    // draws is its child function's answer.
+    const drawn = Pencil(pencil.props).props.children({ readOnly: false })
+    drawn.props.onClick(click)
 
     expect(click.preventDefault).toHaveBeenCalled()
     expect(click.stopPropagation).toHaveBeenCalled()
     expect(onRename).toHaveBeenCalledWith(choices.rows[0])
+  })
+
+  it('is grey for a read-only account, says why, and opens nothing', () => {
+    const onClick = vi.fn()
+    const drawn = Pencil({ title: 'Rename view', onClick }).props.children({ readOnly: true })
+    drawn.props.onClick({ preventDefault: vi.fn(), stopPropagation: vi.fn() })
+
+    expect(drawn.props.title).toBe('Read-only access')
+    expect(onClick).not.toHaveBeenCalled()
   })
 })

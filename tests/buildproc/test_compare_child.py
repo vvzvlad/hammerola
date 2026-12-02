@@ -390,7 +390,7 @@ def test_a_build_directory_that_is_gone_is_an_invocation_error(tmp_path,
     nothing, so without this check the report would say "0 parts" and exit 0 —
     which reads as "that build exported nothing" rather than "that build is not
     there". The route checked both directories before the job was queued; what
-    puts them back here is the same EDIT_TOKEN erasing the project in the window
+    puts them back here is the same `write` role erasing the project in the window
     between the queue and this process.
 
     The spy is the other half, and it is the half that has to be a test rather

@@ -18,7 +18,7 @@
  *   DIFF           -> two documents computed on request: `scene.json`, an
  *                     ordinary view payload for the viewport already on the
  *                     page, and `report.json`, the list of parts the panel
- *                     draws. Both are behind EDIT_TOKEN and exist only once
+ *                     draws. Both are behind a role and exist only once
  *                     asked for — see hub.js and `runCompare` below.
  *   notes          -> two things sharing one word; the box on the canvas labels
  *                     them. Both hang on the catalogue key, the part's
@@ -29,7 +29,7 @@
  *                     `meta.parts[key]` and shown to everyone. A part with
  *                     nothing to say has no `note` key.
  *   comments       -> the project's queue, read and written under the same
- *                     EDIT_TOKEN. `loadFeed` fetches it, the rail draws all of
+ *                     token. `loadFeed` fetches it, the rail draws all of
  *                     it oldest first, and a build swap neither refetches nor
  *                     clears it: the queue belongs to the project, not one
  *                     revision (SPEC 7A.3). A comment is bound to the catalogue
@@ -170,11 +170,12 @@ import { headRow } from './headmenu.jsx';
 // were spelled out once per call site.
 import {
   ACCENT_BTN, BLANK_BOX, CARD, DIALOG_BTN, DIM_CLICK, FAINT_CLICK, FAINT_MONO, FILL, HALF_BTN,
-  HEAD_MONO, HEAD_SANS, INDEX_MONO, INK, KEY_MONO, LABEL_SANS, LINK,
+  HEAD_MONO, HEAD_SANS, INDEX_MONO, INK, KEY_MONO, LABEL_SANS, LINK, LOCKED,
   ON_ACCENT, ON_ACCENT_EDGE, POP_SHADOW_HIGH, ROW,
   ROW_LABELLED, SLOT_22, SLOT_24, SPAN_MONO, SUNKEN, SWATCH, TOOL_SQUARE,
   WARN_BODY, WARN_CAPS, chip, eyeDot, eyeOuter, ghostIcon, popover, TOAST_MS, toastStyle,
 } from './panelstyle.js';
+import { READ_ONLY } from './access.js';
 import {
   css, FONTS, SANS, MONO, NARROW, PAGE_BG, PAGE_FG,
 } from './style.jsx';
@@ -1534,7 +1535,7 @@ export default class HammerolaViewer extends React.Component {
     const cmpReady = s.cmp.length === 2;
     return {
       subtitle: s.meta ? this.subtitle() : '',
-      tokenHint: 'EDIT_TOKEN — the same string `hammerola login` asks for. It opens notes, moving a part' + (filesOn() ? ', writing a comment, and Files, the revision\'s files in git' : ' and writing a comment') + '. Without one you can still orbit, read the tree, cut a section and measure; the files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
+      tokenHint: 'Your personal token, from the account menu on the hub\'s front page (or sign in there) — the same string `hammerola login` asks for. It opens notes, moving a part' + (filesOn() ? ', writing a comment, and Files, the revision\'s files in git' : ' and writing a comment') + '. Without one you can still orbit, read the tree, cut a section and measure; the files download with the token, or from a link they were included in. It is kept in this browser, for the whole site.',
       watching: true,
       pending: !!s.pending,
       revisions: {
@@ -3203,7 +3204,7 @@ export default class HammerolaViewer extends React.Component {
    * computed is two fetches, a new one is a POST and a wait. Queueing first
    * would spend a CAD process on an answer already on the volume.
    *
-   * No token is not a failure: both documents are behind EDIT_TOKEN, so the
+   * No token is not a failure: both documents are behind a role, so the
    * panel says the reader needs one instead of showing the hub's 403.
    */
   async runCompare(pair, view) {
@@ -3426,9 +3427,10 @@ export default class HammerolaViewer extends React.Component {
       mode: 'single',
       hidden: s.hidden, ghost: s.ghost, selected: this.selectedPaths(),
       // NULL ON A BUILD PAGE, and that is a decision rather than an omission: a
-      // build's view files are public, and handing the element the secret that
-      // publishes for a fetch that does not need one would make every view
-      // switch carry it for nothing.
+      // build's view files load without the header (guest view on, or the
+      // sign-in cookie that same-origin fetches carry), and handing the element
+      // the secret that publishes for a fetch that does not need one would make
+      // every view switch carry it for nothing.
       token: null,
     };
     if (held) {
@@ -4215,7 +4217,7 @@ export default class HammerolaViewer extends React.Component {
 
   // -- has a newer build landed while we were looking at this one? ----------
   // The only build question with a source: `building` and `failed` need a job
-  // id, and although `GET /api/v1/jobs/<id>` exists behind EDIT_TOKEN, nothing
+  // id, and although `GET /api/v1/jobs/<id>` exists behind a role, nothing
   // tells this page which job produced its build. It never swaps the model by
   // itself: someone mid-section with half the tree hidden would read a model
   // changing under them as a breakage.
@@ -4387,7 +4389,7 @@ export default class HammerolaViewer extends React.Component {
 
   /**
    * The project's stored proposal, fetched — one document per project, behind
-   * the same EDIT_TOKEN everything else on this page is behind.
+   * the same token everything else on this page is behind.
    *
    * Called only where the token arrives (`componentDidMount` and `tokenSave`),
    * not with `loadFeed`'s post-comment refetch, which would re-adopt the stored
@@ -4537,7 +4539,8 @@ export default class HammerolaViewer extends React.Component {
    * that declined the record stays in that state on purpose (`adoptProposal`).
    *
    * No token, no save: the branch outlives the token (`tokenClear` sits right
-   * beside this), and a page no longer allowed to edit must not write.
+   * beside this), and a page no longer allowed to edit must not write — an
+   * account with the role `read` included (`readOnly`).
    *
    * An empty document does not create a record (`isEmpty`, not `sendsNothing`:
    * a document ticked off to the last node is work and is stored). Once the
@@ -4557,7 +4560,7 @@ export default class HammerolaViewer extends React.Component {
     // state out by hand, and a fixture written before this field existed has to be a page
     // that does not write rather than one that does.
     const held = this.state.proposalHeld;
-    if (held === null || held === undefined || !this.state.token) return;
+    if (held === null || held === undefined || !this.state.token || this.props.readOnly) return;
     if (!held && isEmpty(doc)) return;
     const payload = this.proposalPayload(doc);
     const body = JSON.stringify(payload);
@@ -5089,6 +5092,8 @@ export default class HammerolaViewer extends React.Component {
     const tree = s.tree;
     const meta = s.meta;
     const viewer = this.viewer();
+    // An account with the role `read`: sees everything, changes nothing.
+    const readOnly = !!this.props.readOnly;
     const stop = (fn) => (e) => { e.stopPropagation(); fn(e); };
     const hiddenSet = new Set(s.hidden);
     const ghostSet = new Set(s.ghost);
@@ -5261,6 +5266,7 @@ export default class HammerolaViewer extends React.Component {
       node: this.node.bind(this),
       set: this.set.bind(this),
       resolveComment: this.resolveComment.bind(this),
+      readOnly,
       // A row's document opens over the model as its row in the list of views
       // opens it: a step of history unless it is on screen.
       openDoc: (id, patch) => {
@@ -5309,7 +5315,7 @@ export default class HammerolaViewer extends React.Component {
     // the tree row and the part in the scene, write `s.menu`, so the module is
     // handed the whole state and reads the subject out of that one field.
     const menu = rowMenu(s, {
-      tree, viewer, narrow, compared, catalogue, anyDownloads, fileHref, filesKey,
+      tree, viewer, readOnly, narrow, compared, catalogue, anyDownloads, fileHref, filesKey,
       // A zone of the intersections panel on screen: its visibility is the
       // panel's, as a comparison's is its tabs'.
       zoned: !compared && !!pickedZone(s),
@@ -5368,6 +5374,7 @@ export default class HammerolaViewer extends React.Component {
       toggleProposalEye: this.toggleProposalEye.bind(this),
       toggleMoveEye: this.toggleMoveEye.bind(this),
       removeProposal: this.removeProposal.bind(this),
+      readOnly,
     });
 
     // -- the comparison panel, which stands where the tree stands
@@ -5622,14 +5629,19 @@ export default class HammerolaViewer extends React.Component {
       measText: s.measure ? s.measure.text : '',
       measNote: s.measure ? s.measure.note : '',
       // Measuring is open to everyone, so the CHIP stays; filing a comment is
-      // not, so the link goes — the same gate the move tool, the comment tool,
-      // the note box and the composer carry. Without it the link opens a
-      // composer that `composerStyle` keeps at `display:none`: nothing appears,
-      // the chip goes grey because it hides itself while a composer stands, and
-      // there is no close button on screen to take it back. The composer then
-      // opens with that stale measurement in it the moment a token is entered.
+      // not, so the link goes for a visitor with no token — the same gate the
+      // move tool, the comment tool, the note box and the composer carry. Without
+      // it the link opens a composer that `composerStyle` keeps at
+      // `display:none`: nothing appears, the chip goes grey because it hides
+      // itself while a composer stands, and there is no close button on screen
+      // to take it back. The composer then opens with that stale measurement in
+      // it the moment a token is entered. For an account with the role `read` the
+      // link stays where it is, grey: it is the second way into the comment
+      // window, and the hub would refuse what that window sends.
       measAddStyle: LINK
-        + (viewer ? ';display:none' : ''),
+        + (viewer ? ';display:none' : '')
+        + (readOnly ? `;${LOCKED}` : ''),
+      measAddTitle: readOnly ? READ_ONLY : undefined,
       // `part` is a displayed string only: `composerPart` heads the composer with
       // it, and `sendComment` copies it into the session's record, from which
       // `computed` builds the rail's thread. What is posted is `partId`.
@@ -5651,7 +5663,7 @@ export default class HammerolaViewer extends React.Component {
       // selected, so `pin ×5` would claim five copies were measured, and a
       // placed point sits on one solid. The spanning-parts qualifier rides in
       // the measurement text (`measureLabel`).
-      measAdd: () => {
+      measAdd: readOnly ? undefined : () => {
         // The ROW's plain name where the tree can answer, and `selName` where
         // it cannot — which is the row's name too, since the pick handler
         // resolves it while the tree is still standing; the picked solid's name
@@ -5896,7 +5908,7 @@ export default class HammerolaViewer extends React.Component {
                   <span style={css(v.proposalGhostStyle)} />
                   <span style={css(v.proposalDotStyle)} />
                 </span>
-                <span onClick={v.proposalSkipAll} title={v.proposalSkipTitle} style={css(SLOT_22)}>
+                <span onClick={v.proposalSkipAll} title={v.proposalSkipTitle} style={css(v.proposalSkipStyle)}>
                   <span style={css(v.proposalSkipIcon)} />
                 </span>
                 <span onClick={v.proposalToggle} style={css(v.proposalHeadNameStyle)}>{v.proposalHeadName}</span>
@@ -5906,7 +5918,7 @@ export default class HammerolaViewer extends React.Component {
                     back out of a document being edited; this one takes the
                     whole document, and the hub's copy of it, which is why it
                     is the only control on this page that asks first. */}
-                <span onClick={v.proposalRemove} title={v.proposalRemoveTitle} style={css(FAINT_CLICK)}>&#10005;</span>
+                <span onClick={v.proposalRemove} title={v.proposalRemoveTitle} style={css(v.proposalRemoveStyle)}>&#10005;</span>
               </div>
               {/* WHAT THE KERNEL MAKES OF THE DOCUMENT AS IT STANDS
                   (`proposalSays` in `computed`). Under the head and outside
@@ -5951,7 +5963,7 @@ export default class HammerolaViewer extends React.Component {
                         row can still make. A MOVE row's box stays visible to
                         carry the eye; the ghost square inside it is what
                         goes. */}
-                    <span onClick={row.onSkip} title={row.skipTitle} style={css(SLOT_22)}>
+                    <span onClick={row.onSkip} title={row.skipTitle} style={css(row.skipStyle)}>
                       <span style={css(row.skipIcon)} />
                     </span>
                     {/* `move`, on the rows that are one, before the name and
@@ -5962,7 +5974,7 @@ export default class HammerolaViewer extends React.Component {
                       <span style={css(row.kindStyle)}>{row.kind}</span>
                     )}
                     <span onClick={row.onSelect} style={css(row.nameStyle)}>{row.name}</span>
-                    <span onClick={row.onRemove} title={row.removeTitle} style={css(FAINT_CLICK)}>&#10005;</span>
+                    <span onClick={row.onRemove} title={row.removeTitle} style={css(row.removeStyle)}>&#10005;</span>
                   </div>
                   <div style={css(row.fieldsStyle)}>
                     {/* A BODY'S HEAD LINE, absent on a move: the name it is
@@ -5979,9 +5991,10 @@ export default class HammerolaViewer extends React.Component {
                             reader who types a number and presses return. */}
                         <input type={row.nameField.type} value={row.nameField.value}
                                onChange={row.nameField.onChange} onBlur={row.nameField.onBlur}
-                               onKeyDown={row.nameField.onKeyDown} style={css(row.nameField.style)} />
+                               onKeyDown={row.nameField.onKeyDown} readOnly={row.nameField.readOnly}
+                               title={row.nameField.title} style={css(row.nameField.style)} />
                         <span style={css(SPAN_MONO)}>{row.op}</span>
-                        <span onClick={row.onRole} title="solid adds material, hole takes it away" style={css(row.roleStyle)}>{row.role}</span>
+                        <span onClick={row.onRole} title={row.roleTitle} style={css(row.roleStyle)}>{row.role}</span>
                       </div>
                     )}
                     {row.groups.map((g) => (
@@ -6002,7 +6015,8 @@ export default class HammerolaViewer extends React.Component {
                           <input key={f.key} type={f.type} step={f.step} ref={f.ref}
                                  min={f.min} placeholder={f.placeholder}
                                  value={f.value} onChange={f.onChange} onBlur={f.onBlur}
-                                 onKeyDown={f.onKeyDown} onWheel={f.onWheel} style={css(f.style)} />
+                                 onKeyDown={f.onKeyDown} onWheel={f.onWheel} readOnly={f.readOnly}
+                                 title={f.title} style={css(f.style)} />
                         ))}
                       </div>
                     ))}
@@ -6248,7 +6262,7 @@ export default class HammerolaViewer extends React.Component {
                 {/* The qualifier the brief insists on: a distance taken between
                     parts that have been laid apart is not the assembled one. */}
                 {v.measNote && <span style={css(`font:500 10.5px ${MONO};color:var(--warn);background:var(--warn-bg);padding:3px 7px;border-radius:4px`)}>{v.measNote}</span>}
-                <span onClick={v.measAdd} style={css(v.measAddStyle)}>add to comment</span>
+                <span onClick={v.measAdd} title={v.measAddTitle} style={css(v.measAddStyle)}>add to comment</span>
                 <span onClick={v.measClear} style={css(DIM_CLICK)}>&#10005;</span>
               </div>
             </div>
@@ -6448,6 +6462,9 @@ export default class HammerolaViewer extends React.Component {
               <div style={css(`padding:8px 10px;border-radius:6px;${SUNKEN};font:400 11.5px/1.5 ${MONO};color:var(--text);overflow-wrap:anywhere;user-select:all`)}>
                 {v.shareLink}
               </div>
+              {v.shareGuestHint && (
+                <div style={css(`font:400 11px/1.5 ${SANS};color:var(--text-muted)`)}>{v.shareGuestHint}</div>
+              )}
               <div style={css('display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:2px')}>
                 <div onClick={v.closeShare}
                      style={css(DIALOG_BTN

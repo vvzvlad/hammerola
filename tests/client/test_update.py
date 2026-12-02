@@ -513,8 +513,8 @@ def test_a_hub_that_states_no_client_version_does_not_stop_a_push(monkeypatch,
     a hub that cannot be reached: the push itself is about to report it, with
     the message that path already has."""
     real = onboarding.manifest
-    monkeypatch.setattr(onboarding, "manifest", lambda *, empty: {
-        key: value for key, value in real(empty=empty).items()
+    monkeypatch.setattr(onboarding, "manifest", lambda *, empty, google: {
+        key: value for key, value in real(empty=empty, google=google).items()
         if key != onboarding.CLIENT_VERSION_KEY})
 
     assert publish(model) == 0

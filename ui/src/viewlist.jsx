@@ -521,7 +521,7 @@ function floatBar(b, menus) {
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><rect x="8" y="8" width="4.5" height="3.5" rx="0.6" /></svg>
             {word('Insets')}
           </div>
-          <div onClick={b.tComment} title="Comment" style={css(b.commentBtnStyle)}>
+          <div onClick={b.tComment} title={b.commentTitle || 'Comment'} style={css(b.commentBtnStyle)}>
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M2 2.5h12v8.5H8.5L5.5 14v-3H2z" /><path d="M5 5.5h6M5 8h4" /></svg>
             {word('Comment')}
           </div>
@@ -537,7 +537,7 @@ function floatBar(b, menus) {
           <div style={css(RELATIVE)}>
             {/* The one label of two words: kept on one line, so that the
                 bar short of room drops it (`fitBar`) rather than wraps it. */}
-            <div onClick={b.tProposal} title="Add primitive" style={css(`${b.proposalBtnStyle};white-space:nowrap`)}>
+            <div onClick={b.tProposal} title={b.proposalTitle || 'Add primitive'} style={css(`${b.proposalBtnStyle};white-space:nowrap`)}>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M2 4.6L8 1.8l6 2.8v6.8L8 14.2 2 11.4z" /><path d="M2 4.6L8 7.4l6-2.8M8 7.4v6.8" /></svg>
               {word('Add primitive')}
             </div>

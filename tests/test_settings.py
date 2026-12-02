@@ -24,18 +24,18 @@ def test_the_gate_knows_every_credential_this_declares():
 
 
 def test_loads_from_env(monkeypatch):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
     s = Settings(_env_file=None)
-    assert s.edit_token == "s3cret"
+    assert s.hub_admin == "owner"
     assert s.log_level == "DEBUG"
 
 
 def test_defaults_match_the_spec(monkeypatch):
     # SPEC 7.5 fixes every default, and the deployment relies on them: only
-    # EDIT_TOKEN and the optional KICAD_URL are set in docker-compose.yml, so a
+    # HUB_ADMIN and the optional KICAD_URL are set in docker-compose.yml, so a
     # drift here silently changes how the deployment behaves.
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     for name in ("HOST", "PORT", "DATA_DIR", "LOG_LEVEL"):
         monkeypatch.delenv(name, raising=False)
     s = Settings(_env_file=None)
@@ -48,7 +48,7 @@ def test_defaults_match_the_spec(monkeypatch):
 @pytest.mark.parametrize("value", [None, ""])
 def test_without_kicad_url_the_hub_loads_with_no_kicad_service(monkeypatch,
                                                                value):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     if value is None:
         monkeypatch.delenv("KICAD_URL", raising=False)
     else:
@@ -64,7 +64,7 @@ def test_there_is_no_retention_setting(monkeypatch):
     environment variable is set to prove the point from the other side: even
     spelled out in the environment, it is `extra="ignore"` and nothing reads it.
     """
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     monkeypatch.setenv("RETENTION_BUILDS", "3")
     s = Settings(_env_file=None)
     assert not hasattr(s, "retention_builds")
@@ -74,22 +74,30 @@ def test_there_is_no_retention_setting(monkeypatch):
 
 def test_missing_credential_fails(monkeypatch):
     # A missing credential must blow up at construction time, not silently default.
-    monkeypatch.delenv("EDIT_TOKEN", raising=False)
+    monkeypatch.delenv("HUB_ADMIN", raising=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
 
 def test_empty_credential_fails(monkeypatch):
-    # An empty EDIT_TOKEN is worse than a missing one: it would start the
-    # service and then accept an empty `X-Hammerola-Token` from anybody, so it
-    # has to be refused at exactly the same place.
-    monkeypatch.setenv("EDIT_TOKEN", "")
+    # An empty HUB_ADMIN is worse than a missing one: it would start a hub
+    # with no admin to come in as, so it has to be refused at exactly the same
+    # place.
+    monkeypatch.setenv("HUB_ADMIN", "")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
 
+def test_the_admin_is_a_lower_cased_login_or_the_hub_does_not_start(monkeypatch):
+    monkeypatch.setenv("HUB_ADMIN", "Owner@Example.COM")
+    assert Settings(_env_file=None).hub_admin == "owner@example.com"
+    monkeypatch.setenv("HUB_ADMIN", "..")
+    with pytest.raises(ValidationError, match="is not a valid login"):
+        Settings(_env_file=None)
+
+
 def test_hub_branding_is_off_by_default(monkeypatch):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     for name in ("HUB_NAME", "HUB_LOGO"):
         monkeypatch.delenv(name, raising=False)
     s = Settings(_env_file=None)
@@ -97,7 +105,7 @@ def test_hub_branding_is_off_by_default(monkeypatch):
 
 
 def test_optional_interface_features_are_off_unless_enabled(monkeypatch):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     for name in ("ENABLE_PRIMITIVES", "ENABLE_FILES"):
         monkeypatch.delenv(name, raising=False)
     s = Settings(_env_file=None)
@@ -109,13 +117,13 @@ def test_optional_interface_features_are_off_unless_enabled(monkeypatch):
 
 @pytest.mark.parametrize("name, kept", [("", None), ("  ", None), (" Acme ", "Acme")])
 def test_hub_name_is_stripped_and_blank_means_none(monkeypatch, name, kept):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     monkeypatch.setenv("HUB_NAME", name)
     assert Settings(_env_file=None).hub_name == kept
 
 
 def test_hub_logo_is_an_existing_image_file(monkeypatch, tmp_path):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     logo = tmp_path / "mark.PNG"
     logo.write_bytes(b"x")
     monkeypatch.setenv("HUB_LOGO", str(logo))
@@ -125,7 +133,7 @@ def test_hub_logo_is_an_existing_image_file(monkeypatch, tmp_path):
 
 
 def test_hub_logo_naming_no_file_is_refused_with_its_path(monkeypatch, tmp_path):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     missing = tmp_path / "gone.png"
     monkeypatch.setenv("HUB_LOGO", str(missing))
     with pytest.raises(ValidationError, match="gone.png"):
@@ -133,7 +141,7 @@ def test_hub_logo_naming_no_file_is_refused_with_its_path(monkeypatch, tmp_path)
 
 
 def test_hub_logo_of_a_wrong_suffix_is_refused_with_its_path(monkeypatch, tmp_path):
-    monkeypatch.setenv("EDIT_TOKEN", "s3cret")
+    monkeypatch.setenv("HUB_ADMIN", "owner")
     notes = tmp_path / "notes.txt"
     notes.write_bytes(b"x")
     monkeypatch.setenv("HUB_LOGO", str(notes))
@@ -143,7 +151,7 @@ def test_hub_logo_of_a_wrong_suffix_is_refused_with_its_path(monkeypatch, tmp_pa
 
 def test_build_environment_is_the_prefixed_variables_under_their_own_names():
     environ = {"BUILD_ENV_UPLOAD_KEY": "k", "BUILD_ENV_": "bare",
-               "EDIT_TOKEN": "s3cret", "KICAD_URL": "http://kicad",
+               "HUB_ADMIN": "owner", "KICAD_URL": "http://kicad",
                "XBUILD_ENV_NOT": "x", "build_env_lower": "y"}
 
     assert build_environment(environ) == {"BUILD_ENV_UPLOAD_KEY": "k",

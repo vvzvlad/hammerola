@@ -13,7 +13,7 @@
 //     block cannot be written without it;
 //   * its absence is an error: `expectTheDouble()` runs before every test.
 //
-// That matters most for the token, the one secret these pages hold.
+// That matters most for the token, the one credential these pages hold.
 //
 // The keys are written out rather than imported because they are the
 // observable: the pointer key is read by `static/_v/pointer_pref.js` (compared
@@ -23,10 +23,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  clearToken, readAssembly, readHoverHighlight, readNotes, readPerspective, readProjectSort,
-  readProjectView, readRetina, readStudio, readToken, rememberPointer, writeAssembly, writeNotes,
-  writeHoverHighlight, writePerspective, writeProjectSort, writeProjectView, writeRetina, writeStudio,
-  writeToken,
+  clearSessionCookie, clearToken, readAssembly, readClosedTried, readHoverHighlight, readNotes,
+  readPerspective, readProjectSort, readProjectView, readRetina, readStudio, readToken,
+  rememberPointer, rememberReturnAddress, takeReturnAddress, writeAssembly, writeClosedTried, writeNotes, writeHoverHighlight, writePerspective,
+  writeProjectSort, writeProjectView, writeRetina, writeStudio, writeToken,
 } from '../src/store.js'
 
 const POINTER_KEY = 'hammerola.pointer.proj1'
@@ -90,10 +90,9 @@ afterEach(() => {
 
 // -- the token ---------------------------------------------------------------
 // What separates the customer from the viewer: having it opens notes, moving a
-// part and writing a comment. ONE KEY FOR THE WHOLE SITE, because the hub has
-// one secret (EDIT_TOKEN) and the front page — which names no project — is a
-// place to enter it. It is a key that can be revoked rather than an account, so
-// it lives in this browser, removable in one click.
+// part and writing a comment. ONE KEY FOR THE WHOLE SITE, because a token is of
+// an account and not of a project, and the front page — which names no project —
+// is the place to sign in. It lives in this browser, removable in one click.
 
 describe('the token', () => {
   it('is stored under one site-wide key, and read back', () => {
@@ -454,5 +453,101 @@ describe('the studio setting', () => {
     expect(readStudio()).toBe(true)
     writeStudio(false)
     expect(readStudio()).toBe(false)
+  })
+})
+
+describe('the sign-in cookie', () => {
+  it('is erased by a Max-Age of 0 on the path the hub set it on', () => {
+    document.cookie = 'hammerola_session=abc;Path=/'
+    document.cookie = 'theme=dark;Path=/'
+    expect(document.cookie).toContain('hammerola_session=abc')
+    clearSessionCookie()
+    expect(document.cookie).not.toContain('hammerola_session')
+    // Only that one.
+    expect(document.cookie).toContain('theme=dark')
+    document.cookie = 'theme=;Path=/;Max-Age=0'
+  })
+
+  it('is erased without a throw in a frame that refuses cookies', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      get: () => { throw new Error('denied') },
+      set: () => { throw new Error('denied') },
+    })
+    try {
+      expect(() => clearSessionCookie()).not.toThrow()
+    } finally {
+      delete document.cookie
+    }
+  })
+})
+
+describe('a closed address, tried once', () => {
+  const session = () => {
+    const kept = new Map()
+    return {
+      getItem: (key) => (kept.has(key) ? kept.get(key) : null),
+      setItem: (key, value) => { kept.set(key, String(value)) },
+      kept,
+    }
+  }
+
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('is untried until written, and tried per address', () => {
+    const double = session()
+    vi.stubGlobal('sessionStorage', double)
+    expect(readClosedTried('/project/p1/latest/')).toBe(false)
+    writeClosedTried('/project/p1/latest/')
+    expect(readClosedTried('/project/p1/latest/')).toBe(true)
+    expect(readClosedTried('/project/p2/latest/')).toBe(false)
+    expect([...double.kept.keys()]).toEqual(['hammerola.closed./project/p1/latest/'])
+  })
+
+  it('reads as tried where the storage throws, so the address is not reloaded at every load', () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => { throw new Error('denied') },
+      setItem: () => { throw new Error('denied') },
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(readClosedTried('/project/p1/latest/')).toBe(true)
+    expect(() => writeClosedTried('/project/p1/latest/')).not.toThrow()
+  })
+})
+
+describe('the address a Google sign-in was started from', () => {
+  const session = () => {
+    const kept = new Map()
+    return {
+      getItem: (key) => (kept.has(key) ? kept.get(key) : null),
+      setItem: (key, value) => { kept.set(key, String(value)) },
+      removeItem: (key) => { kept.delete(key) },
+      kept,
+    }
+  }
+
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('is read once and forgotten by the reading', () => {
+    const double = session()
+    vi.stubGlobal('sessionStorage', double)
+    expect(takeReturnAddress()).toBeNull()
+    rememberReturnAddress('/project/p1/latest/')
+    expect([...double.kept.keys()]).toEqual(['hammerola.return'])
+    expect(takeReturnAddress()).toBe('/project/p1/latest/')
+    expect(takeReturnAddress()).toBeNull()
+    expect(double.kept.size).toBe(0)
+  })
+
+  it('is neither kept nor read, without a throw, where the storage throws', () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => { throw new Error('denied') },
+      setItem: () => { throw new Error('denied') },
+      removeItem: () => { throw new Error('denied') },
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(() => rememberReturnAddress('/project/p1/latest/')).not.toThrow()
+    expect(takeReturnAddress()).toBeNull()
   })
 })

@@ -1,27 +1,27 @@
 """The comment queue and the guards on its write path (SPEC 7A).
 
-Somebody holding the edit token clicks a part, writes "fix this bit", optionally
+Somebody with `write` on the project clicks a part, writes "fix this bit", optionally
 attaches a photo of the printed part. The comment lands in a queue an agent later
-reads over the HTTP API under the same EDIT_TOKEN. Layout (SPEC 7A.3):
+reads over the HTTP API under the same role. Layout (SPEC 7A.3):
 
     <data>/comments/<pid>/<id>.json          the comment
     <data>/comments/<pid>/<id>.<ext>         the photo, if one came with it
     <data>/comments/<pid>/<id>.shot.<ext>    the viewer's own render of the frame
 
 Deliberately outside the build directory (SPEC 7A.3): build directories are
-public and cached `immutable`, while this queue is not public (SPEC 7A.2); and a
+public while guest view is on and cached `immutable`, while this queue is not public (SPEC 7A.2); and a
 comment is about the project (its catalogue key survives later revisions), so it
 outlives a build somebody deletes. Only the link back to the frame stops opening.
 
-Writing takes EDIT_TOKEN (SPEC 8A.1). The remaining guards are about the bytes,
+Writing takes `write` (SPEC 8A.1). The remaining guards are about the bytes,
 not the sender:
 
   * the photo's type is decided by its magic bytes, never by its filename or
     Content-Type, because the bytes are served back on the builds' origin;
   * SVG is refused by name: it is a script container, not an image (SPEC 7.4);
   * text length and photo size have ceilings, bounding the hub's own work;
-  * nothing counts or throttles comments (SPEC 7A.4): the only caller holds
-    EDIT_TOKEN, which can also delete the whole project, and there is no
+  * nothing counts or throttles comments (SPEC 7A.4): the only callers hold
+    `write`, which can also delete the whole project, and there is no
     retention (SPEC 5.3).
 
 THE ANCHOR IS THE CATALOGUE KEY. A comment stores `key` beside `part`: `part` is

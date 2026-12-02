@@ -90,16 +90,22 @@ its neighbour. A build that fails any of it is thrown away whole — `latest` an
 `dev` do not move — and what comes back is a failure code and the build's own
 log.
 
-**The model is public, the files go with a link that includes them, and the
-code is not.** A build's page and the geometry it is drawn from are anonymous:
-being given the link is what lets you look at the part. Its STEP/STL/3MF leave
-only with the one secret or with a link the owner's Share window made with the
-files included. Documents are the exception, on purpose: every file a project
-lists as one opens to the link alone, whatever its extension, because that link
-is how a revision goes to a workshop or a fab as the complete set — so whoever
-has it can download a listed KiCad design whole and edit it. The repository a
-revision was built from is on the hub too, but behind the secret, and so is the
-list of what exists on the hub at all.
+**The model is public when the project's guest view is on, the files go with a
+link that includes them, and the code is not.** Guest view is a switch in the
+project's Access window, off for every project until somebody with write access
+(or the hub's admin) turns it on: while it is off, a link to the project opens
+only for an account with a role on it, and anybody else is told "not found", as
+for a project that is not there. With it on, a build's page and the geometry it
+is drawn from are anonymous: being given the link is what lets you look at the
+part. Its STEP/STL/3MF leave
+only with a token of an account on the project or with a link the owner's Share window made with the
+files included, guest view or not. Documents are the exception, on purpose: wherever the
+page opens, every file a project lists as one opens with it, whatever its
+extension, because that link is how a revision goes to a workshop or a fab as
+the complete set — so whoever has it can download a listed KiCad design whole
+and edit it. The repository a revision was built from is on the hub too, but
+behind an account with a role on the project, and the list of what exists on
+the hub shows each account only the projects it has a role on (the admin all).
 
 ![The same revision as it goes on the bed: the plate's row hands out its 3MF, the part's menu its STEP, STL and 3MF](docs/images/print-view.png)
 
@@ -120,8 +126,9 @@ by definition:
 ```bash
 mkdir -p ~/.local/bin
 curl -fsSL <hub>/start/hammerola -o ~/.local/bin/hammerola && chmod +x ~/.local/bin/hammerola
-hammerola login <hub>   # once per machine; the password is prompted for, then the
-                        # agent instructions go into ~/.claude/skills/hammerola/
+hammerola login <hub>   # once per machine; the personal token is prompted for (the hub's
+                        # page, account menu, Personal token), then the agent
+                        # instructions go into ~/.claude/skills/hammerola/
 ```
 
 The instructions are a directory — a short `SKILL.md` an agent keeps in front of
@@ -173,15 +180,16 @@ the skill tells the reader and what a test holds the syntax to: a stock
 first onboarding step that fails on the ordinary machine).
 
 `GET /start` is the manifest that names both of those, plus the starter template
-`create` fetches below — and one boolean, `empty`, which is the only thing on
-this service that says anything about the deployment without the token. It is
+`create` fetches below — and two booleans, the only things on this service that
+say anything about the deployment without the token: `google`, whether the hub
+offers Google sign-in, and `empty`. `empty` is
 deliberately never a count, a name or a date, and it fails closed: a project
 directory the hub cannot read answers "not empty", rather than telling somebody
 their hub is empty on the strength of an error. It is what the SIGN-IN PAGE of a
 hub nobody has pushed to reads: instead of a login form and nothing else, it
 draws five lines to hand an agent — what this hub's address is, the command
 that installs the client, the one that logs in and installs the skill, read the
-skill and follow it, ask the owner for the token. The addresses in it are built
+skill and follow it, the personal token is in the account menu. The addresses in it are built
 from the browser's own origin and the manifest's paths, so nothing here names a
 deployment; the request is made only
 when the form is what is on the screen, and every failure of it is silence.
@@ -627,10 +635,14 @@ length in the file itself:
   hand. The volume's real name is `<stack>_<key>`, composed at deploy time —
   getting it wrong does not fail, it silently starts the service from a fresh
   empty one with all the state still sitting in the volume nothing references.
-* **One secret to get in, `EDIT_TOKEN`.** It is what publishing, the repositories, the log, the
-  comment queue, renaming and removing all check; everything else is optional
-  or has a default in `src/settings.py`. Without it the service refuses to
-  start and says which variable is missing, rather than coming up
+* **Accounts to get in, and `HUB_ADMIN` names the first.** An account has a role on each
+  project: `read` clones and looks, `write` also pushes, comments, renames, removes and
+  hands out roles. Publishing, the repositories, the log, the comment queue, renaming
+  and removing all check it; the person a project is shared with clones it with plain
+  `git clone https://<hub>/git/<pid>.git` and the token as the password (git's
+  `could not read Username` means the hub wants an account: run `hammerola login`).
+  Everything else is optional or has a default in `src/settings.py`. Without `HUB_ADMIN`
+  the service refuses to start and says which variable is missing, rather than coming up
   half-configured.
 * **The KiCad service on a network of its own.** It has no authentication, so
   it sits on an `internal` network that only the hub shares, and the reverse

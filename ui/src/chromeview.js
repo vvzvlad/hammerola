@@ -22,6 +22,7 @@ import { railView } from './comments.jsx';
 import { COMMENTABLE, docUrl } from './DocumentView.jsx';
 import { PAGE, buildPath, mb, shortId } from './hub.js';
 import { primitivesOn } from './features.js';
+import { GUEST_OFF_HINT, READ_ONLY } from './access.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { BLANK_BOX, ELLIPSIS, INK, ON_ACCENT, btn, menuRow, tab } from './panelstyle.js';
 import { writeHoverHighlight, writePerspective, writeRetina, writeStudio } from './store.js';
@@ -46,6 +47,9 @@ export function chromeView(s, props, deps) {
     set, setState, toast, toolsOff, shutHeader, onRename,
     fitView, saveFrame, showView, cameraParam, pushChoice, openAr, openXr,
   } = deps;
+  // An account that may not write (`accessOf` in access.js): the controls that
+  // do stay where they are, grey, and say why.
+  const readOnly = !!props.readOnly;
 
   // The tool really in force, which is not always `s.tool`: opening a
   // comparison does not disarm one (the three handlers guard themselves via
@@ -134,10 +138,10 @@ export function chromeView(s, props, deps) {
   // The Share window's address and the key it may add, read once: the link
   // text and Copy must say the same thing. `s.share.id` is `latest` or a full
   // commit, never the shortened one a row shows; `latest` is the one of the
-  // variant on screen. The key is the hub's own (`files_keys` on builds.json,
+  // variant on screen. The key is the hub's own (`share_keys` on builds.json,
   // the variant's); without one the box cannot be ticked.
   const share = s.share || null;
-  const shareKeys = (s.builds && s.builds.files_keys) || null;
+  const shareKeys = (s.builds && s.builds.share_keys) || null;
   const shareKey = share && shareKeys
     && Object.prototype.hasOwnProperty.call(shareKeys, share.id)
     && typeof shareKeys[share.id] === 'string' ? shareKeys[share.id] : '';
@@ -191,6 +195,10 @@ export function chromeView(s, props, deps) {
     shareCameraMark: shareCamera ? '✓' : '',
     toggleShareCamera: () => setState({ share: { ...share, camera: !share.camera } }),
     shareLink,
+    // Under the link while the project's guest view is off (`guest` on
+    // builds.json): a person with no account gets "not found" from it, a key of
+    // files or not (the key opens the files, not the page).
+    shareGuestHint: share && s.builds && s.builds.guest === false ? GUEST_OFF_HINT : '',
     // `writeText` refuses through its promise (no focus, no permission), and
     // `navigator.clipboard` is missing altogether outside https — both have to
     // end in the failure toast rather than in "copied".
@@ -373,8 +381,9 @@ export function chromeView(s, props, deps) {
     // flips as well, lit while it is on (`docInsets`).
     tInsets: docInsets ? docInsets.toggle : undefined,
     insetsBtnStyle: btn(!!docInsets && docInsets.on, false, !docInsets),
-    tComment: setTool('comment'),
-    commentBtnStyle: btn(s.tool === 'comment', viewer, toolsOff() || (!!docOpen && !docCommentable)),
+    tComment: readOnly ? undefined : setTool('comment'),
+    commentBtnStyle: btn(s.tool === 'comment', viewer, !readOnly && (toolsOff() || (!!docOpen && !docCommentable)), readOnly),
+    commentTitle: readOnly ? READ_ONLY : 'Comment',
     // Not one of `s.tool`: the two buttons above arm a canvas gesture, this
     // one drops a menu of primitives and arms nothing. The bodies it adds can be
     // dragged with the Move tool (armed from any row menu), since a staged body
@@ -402,11 +411,12 @@ export function chromeView(s, props, deps) {
     // body is staged under is the comparison's, so those rows select by the
     // document's own node id (see `path` in `proposalRows`), and `measAdd`
     // refuses such a value by its shape.
-    tProposal: stop(() => {
+    tProposal: readOnly ? undefined : stop(() => {
       setState({ opsOpen: !s.opsOpen, viewsOpen: false, settingsOpen: false, menu: null });
       shutHeader();
     }),
-    proposalBtnStyle: btn(s.opsOpen, viewer || !primitivesOn(), !!docOpen),
+    proposalBtnStyle: btn(s.opsOpen, viewer || !primitivesOn(), !readOnly && !!docOpen, readOnly),
+    proposalTitle: readOnly ? READ_ONLY : 'Add primitive',
     // The card, drawn like the view switcher's: upwards from the button, no
     // `z-index` (the toolbar is its own stacking context), and no sheet on a
     // narrow window (`showTools` hides the button there, and a `fixed` child of

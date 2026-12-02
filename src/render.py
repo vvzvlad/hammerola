@@ -4,7 +4,7 @@ Three things are generated here and nothing else writes them:
 
   * the normalized `meta.json` that the viewer fetches for one build,
   * `builds.json`, the per-project build picker,
-  * the root `index.json` that feeds the front page (behind EDIT_TOKEN — see
+  * the root `index.json` that feeds the front page (behind an account — see
     `_serve_index_json` in src/app.py for where the line runs and why).
 
 Page HTML is not templated in any interesting sense: both pages are static and get
@@ -288,6 +288,20 @@ DEFAULT_STAMP = THEME_ATTRIBUTE.format(DEFAULT_THEME)
 HTML_TAG = re.compile(r"<html\b[^>]*>")
 
 
+def cookie_value(header: str, name: str) -> str | None:
+    """The value of cookie `name` in a `Cookie` header, or None when absent.
+
+    Parsed by hand rather than with `http.cookies`: SimpleCookie drops the rest
+    of the header when it meets a pair it cannot parse, so another cookie on this
+    host could take ours with it.
+    """
+    for part in (header or "").split(";"):
+        key, _, value = part.partition("=")
+        if key.strip() == name:
+            return value.strip()
+    return None
+
+
 def cookie_theme(header: str) -> str:
     """The theme this request asks for: one of THEMES, always.
 
@@ -295,17 +309,9 @@ def cookie_theme(header: str) -> str:
     ui/src/store.js answers: the header carries whatever any version of this site
     or anything else on this host wrote, and a value nobody recognises opens the
     page the way a first visit does.
-
-    Parsed by hand rather than with `http.cookies`: SimpleCookie drops the rest
-    of the header when it meets a pair it cannot parse, so another cookie on this
-    host could take ours with it.
     """
-    for part in (header or "").split(";"):
-        name, _, value = part.partition("=")
-        if name.strip() == THEME_COOKIE:
-            value = value.strip()
-            return value if value in THEMES else DEFAULT_THEME
-    return DEFAULT_THEME
+    value = cookie_value(header, THEME_COOKIE)
+    return value if value in THEMES else DEFAULT_THEME
 
 
 @lru_cache(maxsize=None)
@@ -1512,7 +1518,7 @@ def card_status(state: str | None) -> str:
 
 def index_card(meta: dict, *, dev: bool, first_built: str,
                variants: int = 1) -> dict:
-    """One project's card in the index payload (`/index.json`, EDIT_TOKEN).
+    """One project's card in the index payload (`/index.json`, any account).
 
     Built from the build the default variant's `latest` is, plus three
     project-level facts the caller (`Store._refresh_index`) passes in.

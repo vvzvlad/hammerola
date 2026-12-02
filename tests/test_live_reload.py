@@ -173,9 +173,16 @@ def test_the_interface_never_reloads_the_page():
     `location.reload()` would throw away the angle, the tree state, the view and
     anything typed into the comment box — i.e. every single thing the swap goes
     out of its way to carry across — while looking like it works.
+
+    The one exception is the front page, `HammerolaEntry.jsx`: on the address of
+    a project the hub answered with it (404, guest view off) it reloads that
+    address once, to have the page again with the sign-in cookie. It shows no
+    model, so there is no camera to lose.
     """
     for name, text in _ui_sources().items():
         for forbidden in ("location.reload", "window.reload", "history.go(0)"):
+            if name == "HammerolaEntry.jsx" and forbidden == "location.reload":
+                continue
             assert forbidden not in text, f"{name}: {forbidden}"
 
 

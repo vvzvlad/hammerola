@@ -190,7 +190,8 @@ published nothing. **Everything a person is shown is a pushed commit**, the
 block preview included. **Hand over its URL every
 time** — `published: /project/<pid>/<sha>/` in the push's output, under the
 hub's address — not once at the end, or the person waits or prints something
-superseded. The commit's subject is what a person picks a revision by. When
+superseded. A person with no account on the project opens that URL only while
+Guest view is on in the project's Access window; otherwise it says "not found". The commit's subject is what a person picks a revision by. When
 the line goes on with `— open comments: N` and the command that reads them, a
 person has left notes on a build that nobody resolved: read them with
 `hammerola comments` before the next change (`references/brief.md`).
@@ -207,8 +208,8 @@ switches between them by the project's title.
   case"` in its `project.json` (without the key the switcher shows the branch
   name), publish it with `git push hammerola-<pid> <name>`. Its `latest` is
   `/project/<pid>/v/<name>/latest/`.
-* A pushed branch is a variant, visible to everyone with the link, until it is
-  deleted. **Never push a working branch that is not a variant.**
+* A pushed branch is a variant, visible to everyone who can see the project,
+  until it is deleted. **Never push a working branch that is not a variant.**
 * `git push --delete hammerola-<pid> <name>` removes the variant: its draft and
   every revision no other variant has, whose links stop resolving. Only on
   the owner's word for that variant. `main` cannot be removed this way;

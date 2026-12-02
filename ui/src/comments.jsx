@@ -26,7 +26,7 @@ import { COMMENTABLE } from './DocumentView.jsx';
 import { docPlace } from './feedview.js';
 import { askHub, HUB_UNREACHABLE, hubBody, hubTrouble, PAGE, VARIANT_SEGMENT } from './hub.js';
 import { DRAFT_MARK } from './KicadView.jsx';
-import { btn, FAINT_CLICK, FILL, HEAD_SANS, IDLE, META_MONO, ON_ACCENT, ROW, DIM_CLICK } from './panelstyle.js';
+import { btn, FAINT_CLICK, FILL, HEAD_SANS, IDLE, LOCKED, META_MONO, ON_ACCENT, ROW, DIM_CLICK } from './panelstyle.js';
 // The two attachments a comment carries, made small enough to send. Imported
 // only for `sendDraft`: a frame grab itself stays lossless, because Frame
 // writes its answer to the reader's disk.
@@ -83,7 +83,7 @@ export async function readFeed(page, token, quiet = false) {
 /**
  * Close an item in the queue.
  *
- * `POST /api/v1/comments/<id>/resolve` takes the same EDIT_TOKEN the page
+ * `POST /api/v1/comments/<id>/resolve` takes the same token the page
  * holds. Body-less on purpose: the route reads an optional `note`, which is
  * the agent's word about what it did, not the reader's.
  *
@@ -280,7 +280,8 @@ export async function sendDraft(page, { build, token, frame, camera }) {
     // should be in the habit of putting a response body on the screen. The
     // longest list here, because this is the request that can be refused for
     // reasons the reader can act on; 403 is not among them here, since
-    // `hubTrouble` answers it with the same sentence it always does.
+    // `hubTrouble` answers it itself: with the hub's own sentence for an account
+    // whose role is `read`, and as a refused token for any other 403.
     const said = hubTrouble(response, 201, {
       404: 'This build is no longer available',
       413: 'Too large — try a smaller photo',
@@ -522,7 +523,9 @@ export function commentRail(v) {
             <div style={css(`font:400 12px/1.5 ${SANS};color:var(--text);margin:7px 0 8px`)}>{c.text}</div>
             <div style={css(c.saysStyle)}>{c.says}</div>
             <div style={css('display:flex;align-items:center;gap:10px;margin-top:8px')}>
-              <span onClick={c.onResolve} style={css(`font:500 10.5px ${MONO};color:var(--text-muted);` + (c.resolved ? IDLE : 'cursor:pointer'))}>
+              <span onClick={c.onResolve} title={c.resolveTitle || undefined}
+                    style={css(`font:500 10.5px ${MONO};color:var(--text-muted);` + (c.resolved ? IDLE : 'cursor:pointer')
+                      + (c.resolveLocked ? `;${LOCKED}` : ''))}>
                 {c.resolved ? 'processed' : 'mark processed'}
               </span>
             </div>

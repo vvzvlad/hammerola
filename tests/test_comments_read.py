@@ -2,7 +2,7 @@
 
 The queue is not public to read: it is raw input (junk, duplicates, abuse), and
 handing it to every visitor would turn a showcase of projects into a message board.
-Writing is not public either (SPEC 8A.1), and one secret opens both sides.
+Writing is not public either (SPEC 8A.1), and one token opens both sides.
 
 These tests are mostly about the door: which endpoints demand the token, that a
 near miss is refused, and that a caller without one cannot learn anything from the
@@ -36,8 +36,8 @@ def test_every_read_endpoint_refuses_a_missing_token(hub):
         assert "WWW-Authenticate" not in r.headers
 
 
-def test_the_same_secret_opens_both_sides(hub, tmp_path):
-    """ONE secret for the whole system.
+def test_the_same_token_opens_both_sides(hub, tmp_path):
+    """One account, one token.
 
     The value a version is pushed with (`harness.push`) is the value that reads
     the queue and the value that writes to it.
@@ -157,7 +157,7 @@ def test_an_attachment_that_is_a_symlink_is_refused_rather_than_followed(
     """A link where the photo goes is refused, not served AS the photo.
 
     Not a way past anything (this route and the build that would plant the link
-    both take EDIT_TOKEN), but one stray `os.symlink` in `model.py` would make the
+    both take a role), but one stray `os.symlink` in `model.py` would make the
     hub answer `/comments/<cid>/photo` with somebody else's file, typed as a JPEG
     by its name. `candidate.is_file()` follows the link; `O_NOFOLLOW` refuses it.
     """

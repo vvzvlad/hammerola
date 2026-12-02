@@ -16,7 +16,7 @@ does not import.
 
 src.cadbuild resolves no setting and holds no credential (see
 src/cadbuild/__init__.py), so there is no environment to isolate it from. The
-hub reads its EDIT_TOKEN through src/settings.py.
+hub reads its HUB_ADMIN through src/settings.py.
 """
 
 import json

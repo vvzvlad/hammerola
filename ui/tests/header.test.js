@@ -479,7 +479,7 @@ describe('the Share window', () => {
     builds: {
       has_dev: true, latest: REV,
       builds: [{ commit: REV, built: '2026-08-27T18:20:00Z' }],
-      ...(keys ? { files_keys: keys } : {}),
+      ...(keys ? { share_keys: keys } : {}),
     },
   })
   const row = (c, key, h = headerOn(c)) => h.view().revRows.find((r) => r.key === key)
@@ -527,6 +527,21 @@ describe('the Share window', () => {
     expect(v.shareHead).toBe('Share e05f73b')
     expect(v.shareFilesMark).toBe('')
     expect(v.shareLink).toBe(`${location.origin}/project/proj1/${REV}/`)
+  })
+
+  it('says under the link that guest view is off, and only when builds.json says so', () => {
+    const line = 'Guest view is off: without an account this link shows “not found”. Turn it on in Access.'
+    const state = (guest) => {
+      const c = opened('latest')
+      c.state.builds = { ...c.state.builds, ...(guest === undefined ? {} : { guest }) }
+      return c
+    }
+    expect(state(false).computed().shareGuestHint).toBe(line)
+    expect(texts(state(false).render())).toContain(line)
+    for (const guest of [true, undefined]) {
+      expect(state(guest).computed().shareGuestHint).toBe('')
+      expect(texts(state(guest).render())).not.toContain(line)
+    }
   })
 
   it('gives latest the moving address, not the revision behind it', () => {

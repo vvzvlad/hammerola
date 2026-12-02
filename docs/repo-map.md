@@ -103,15 +103,32 @@
   no process, `"kind": "documents"` in meta.json), answering with the same
   `BuildOutcome` a model's build does, so `publish_built`, `latest`,
   `builds.json` and the card are the ordinary path
+- `src/accounts.py` — the accounts (issue #162): `AccountStore` over
+  `data/accounts.db` (sqlite, one connection per operation; tables `accounts`,
+  `sessions`, `members`, `guests`), the password hash, the personal token, the
+  sessions, the roles on projects, which projects have guest view on (issue #165),
+  `ensure_admin` for the account `HUB_ADMIN` names, and
+  `hub_secret` — `data/hub-secret`, the secret the files' keys are derived from
+  (`files_key` in `src/app.py`). A file it cannot read stops the start
+  (`AccountsUnreadable`). Tested in `tests/test_accounts.py`; the HTTP side — the
+  role matrix, git, login, keys — in `tests/test_access.py`; guest view and the
+  `hammerola_session` cookie in `tests/test_guest_view.py`, whose hubs ship with
+  guest view off (`closed_hub`), unlike `hub`, where it is on for every project
+- `src/googleauth.py` — Sign in with Google (issue #164): the endpoints as constants,
+  the sign-in cookie, the code-for-ID-token exchange over `urllib.request`, the
+  claim checks. The routes `/auth/google` and `/auth/google/callback` are in
+  `src/app.py`, the account lookup is `AccountStore.sign_in_google`. Tested in
+  `tests/test_google_signin.py` against a token endpoint of the test's own
 - `src/githttp.py` — the git server (issue #127): each project's bare
   repository, `data/repos/<pid>.git`, served under `/git/<pid>.git/` by
-  `git http-backend` behind EDIT_TOKEN. The hub checks the token and hosts the
+  `git http-backend` behind an account's role (`read` for clone and fetch, `write`
+  for a push). The hub checks the account and hosts the
   CGI; git answers. Only the three requests of the smart protocol reach the
   backend (`smart_request`), so the dumb protocol's files are a 404. The
   stdlib's `CGIHTTPRequestHandler` does not fit: it neither decodes a chunked
   body, which is how git sends a big push, nor streams the answer. The backend
   gets a CLEAN environment — `PATH` and `HOME` (`store.git_environment`) plus
-  the CGI variables, so EDIT_TOKEN reaches no git process and no hook — and the
+  the CGI variables, so no token reaches a git process or a hook — and the
   server's git configuration as `GIT_CONFIG_COUNT` variables (`SERVER_CONFIG`),
   so it changes with the image and no repository on the volume needs a
   migration. A client that goes away does not stop the backend: the rest of
@@ -354,7 +371,7 @@
 - `tests/` — pytest. `tests/cadbuild/` is the moved suite and has a `conftest.py`
   of its own: its `isolated_project` fixture is autouse and would otherwise
   chdir every hub test into a scratch project. `tests/client/` has one too, and
-  it takes two things AWAY from every test in it: the `EDIT_TOKEN` that
+  it takes two things AWAY from every test in it: the `HUB_ADMIN` that
   `tests/conftest.py` puts in the environment for `src.settings` (the client
   reads the same name and would push with the wrong secret), and the developer's
   real `~/.config/hammerola/env` (a suite that read it could pass only on a
@@ -367,8 +384,9 @@
   `data/compare/<pid>/<a>/<b>/<view>/` is the one subtree that is neither a
   build nor a job: the cached scene of a revision comparison (step 8, issue
   #10). It sits OUTSIDE the build directories deliberately — a build directory
-  opens its JSON and pictures to anybody with the link (the STEP, STL and 3MF
-  to the token or a key in the link) and carries a year-long `immutable`,
+  opens its JSON and pictures to anybody with the link while the project's
+  guest view is on, and to an account with a role otherwise (the STEP, STL and
+  3MF to the token or a key in the link) and carries a year-long `immutable`,
   while a comparison is served behind the token and only earns that year when
   both ends of the pair are commits. The path is nested rather than one
   joined name because `SAFE_ID` allows `_`: `<a>__<b>` would let the pair
@@ -581,6 +599,17 @@
   for viewing: the address the list and every file's bytes come from
   (`sourceUrl`, `baseUrl`, `sourceFileUrl`), the rows with empty folders and
   marks, a file's kind, decoding and language
+- `ui/src/access.js` — what the account's role on a project lets a page do:
+  `accessOf` turns the token, the `role` of `builds.json` and a 404 of it into
+  the token the page is drawn with and `readOnly`; `READ_ONLY` is the words on a
+  control a `read` account may not use; `AccessContext` hands `readOnly` to the
+  rename pencil. `accesswindow.jsx` is the Access window of a project (the
+  header's `Access`: the members, their roles, Add), `accountswindow.jsx` the
+  admin's Accounts window on the front page (the account menu's `Accounts`:
+  New account with its one-time link, Reset password, Delete); `copytext.js` is
+  the clipboard helper the front page's blocks and that window share;
+  `dialog.js` is what the Access and Accounts windows share (the Escape key, the
+  line for a hub that did not answer)
 - `ui/src/changeset.js` — the Files window's change set, pure: one record per
   file however many actions touched it (the fold table of issue #161), the
   tree it leaves (`overlay`), name checks in the hub's words (`pathProblem`),
@@ -892,7 +921,7 @@
   never looks at the artefact. (b) proves the startup guard fires and NAMES the
   missing variable. It used to prove more — that the guard names EVERY missing
   variable, not just the first — and it could, because there were two
-  credentials; with one (`EDIT_TOKEN`, step 0) that property moved to
+  credentials; with one (`HUB_ADMIN`) that property moved to
   `tests/test_config_errors.py`, which can hand the guard a settings class with
   several required fields. Read `REQUIRED_VARIABLES` there before assuming the
   gate still covers it.

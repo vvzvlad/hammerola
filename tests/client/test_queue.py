@@ -7,8 +7,8 @@ fixture. That matters more here than anywhere else in this suite: the text comes
 from a stranger's keyboard (SPEC 7A.4), and the reason it is safe to print is
 that the hub already refused everything that would not be.
 
-One secret, on both sides: the queue and the push check the same
-`EDIT_TOKEN`.
+The same personal token, on both sides: the queue and the push check the
+same `EDIT_TOKEN`.
 """
 
 import json
@@ -24,8 +24,8 @@ from src import app, comments
 
 @pytest.fixture
 def hub(hub_factory, monkeypatch):
-    """A hub running the way a deployment runs: one secret, and one
-    variable to put it in."""
+    """A hub running the way a deployment runs: accounts, and one
+    variable to put a personal token in."""
     instance = hub_factory()
     monkeypatch.setenv("HUB_URL", instance.url)
     monkeypatch.setenv("EDIT_TOKEN", TOKEN)

@@ -14,12 +14,14 @@ things it needs, and one document that names them.
     GET /start/template.tar.gz    a model directory that builds as it stands
 
 All four are public: they are the software, identical on every deployment,
-and say nothing about what is published here. Behind `EDIT_TOKEN` they would be
+and say nothing about what is published here. Behind an account they would be
 circular, since the manifest is for somebody who has no token yet.
 
-`empty` is the one statement about this instance made without authentication,
-and it is a boolean on purpose: not a count (fleet size and growth), not a name
-(the prefix of a permanent URL, which `/index.json` withholds).
+`empty` and `google` are the statements about this instance made without
+authentication, and they are booleans on purpose: not a count (fleet size and
+growth), not a name (the prefix of a permanent URL, which `/index.json`
+withholds). `google` says the hub is set up for Google sign-in, which its
+`/auth/google` link answers to anybody anyway.
 
 What reads `empty` is the sign-in screen of a hub nobody has pushed to
 (`ui/src/HammerolaEntry.jsx`): five lines to hand to an agent, with the client's
@@ -27,7 +29,8 @@ path from the manifest and the address from the browser. The page asks lazily,
 only when showing the form.
 
 Every field has a reader: `hammerola create` follows `template`; the sign-in
-screen reads `empty` and renders `client`, the one address its block hands over;
+screen reads `empty` and renders `client`, the one address its block hands over, and
+reads `google` to draw the Google link;
 `hammerola skill` follows `skill` to the archive it installs and compares
 `skill_digest` with the installed copy; `hammerola build` refuses to publish
 from a client older than `client_version`.
@@ -168,13 +171,14 @@ sys.exit(main())
 ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
-def manifest(*, empty: bool) -> dict:
+def manifest(*, empty: bool, google: bool) -> dict:
     """The document a first run is made of, and the door's block is drawn from.
 
-    Six keys, checked by a test: three relative paths, the skill's digest and
-    the client's version, all constants of the image, plus the one boolean
-    about this deployment. Adding a field adds an unauthenticated statement;
-    see the module docstring.
+    Seven keys, checked by a test: three relative paths, the skill's digest and
+    the client's version, all constants of the image, plus the two booleans
+    about this deployment: whether it is empty, and whether it takes a Google
+    sign-in (the door draws its link only then). Adding a field adds an
+    unauthenticated statement; see the module docstring.
 
     It reads every file of the shipped skill for `skill_digest`, so it can fail
     like the artefact routes; `src/app.py` answers that with a logged 404.
@@ -182,6 +186,7 @@ def manifest(*, empty: bool) -> dict:
     """
     return {
         "empty": bool(empty),
+        "google": bool(google),
         "skill": SKILL_URL,
         "client": CLIENT_URL,
         TEMPLATE_KEY: TEMPLATE_URL,
