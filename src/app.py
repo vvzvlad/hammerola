@@ -24,7 +24,15 @@ Routing (SPEC 3, 7.4):
     GET  /project/<pid>/                      picks the pointer this reader last
                                               opened (SPEC 9) of the default
                                               variant; the URL without the
-                                              slash 302s to this one
+                                              slash 302s to this one; every
+                                              address under /project/<pid>/
+                                              is a 404 to a reader with no
+                                              role while the project's guest
+                                              view is off, but the two
+                                              `builds.json`, the files of a
+                                              comparison (an account first,
+                                              403 without one) and a closed
+                                              file with the key of its address
     GET  /project/<pid>/builds.json           the default variant's build
                                               picker, and the key to each
                                               build's files            read
@@ -141,6 +149,8 @@ Routing (SPEC 3, 7.4):
                                               password: a session; a
                                               one-time password comes with
                                               the new one            nothing
+    POST /api/v1/logout                       end this browser sign-in and
+                                              clear its cookie       account
     GET  /auth/google                         to Google's consent page; 404
                                               on a hub without Google  nothing
     GET  /auth/google/callback                Google's answer: back to the
@@ -163,6 +173,8 @@ Routing (SPEC 3, 7.4):
                                               it                       write
     DELETE /api/v1/projects/<pid>/members/<login>
                                               take the role away       write
+    POST /api/v1/projects/<pid>/guest         `{"on"}`: switch guest view
+                                              of the project           write
 
 ACCOUNTS guard every write and every private read (SPEC 7.5). An account is a
 login with a password and a personal token, kept in `data/accounts.db`
@@ -176,10 +188,11 @@ a route needs. On every closed route the order is the same: an account (403),
 the project, the role on it (404 when there is none, as for a project that is
 not there; 403 when `read` is not enough).
 
-The line is not "pages public, API private". A BUILD can be LOOKED AT by
-anybody holding its address: its page, meta.json, the views and the pictures,
-anonymous and cached for a year, because a shared link must work without a
-secret, and so are the documents it lists, which are what its link with
+The line is not "pages public, API private". While the project's GUEST VIEW is
+on (a row in `guests`, switched by `write` and the admin) a BUILD can be LOOKED
+AT by anybody holding its address: its page, meta.json, the views and the
+pictures, anonymous and cached for a year, because a shared link must work
+without a secret, and so are the documents it lists, which are what its link with
 `?d=` shows — whatever their extension, since a document may be a file the
 page hands over rather than draws. Its other FILES — the ones this build does
 not list as a document and whose extension is outside `OPEN_SUFFIXES`, so the
@@ -191,8 +204,19 @@ far as the account has a role) and `builds.json` (every revision of a variant,
 and whether a draft exists) need an account. A link gets you that build, and
 its files only if it says so; nothing gets you the list. The list of a
 project's variants is the exception the owner chose (SPEC §4): `variants.json`
-is open to anybody holding a link, so a reader without an account switches
-variants as the owner does.
+is open to anybody holding a link to a project with guest view on, so a reader
+without an account switches variants as the owner does. With guest view off
+every address of the project answers 404 to a reader with no role, the page
+addresses with the hub's front page, except the two `builds.json` and the files
+of a comparison, which ask for an account first (403 without one), and a closed
+file with the key of its address (above), which still leaves; a revision's files
+then go out `private`.
+
+A browser carries its sign-in in the `hammerola_session` cookie as well as in
+`TOKEN_HEADER`, because a link and the loads of a page cannot carry a header.
+Every answer to a request whose account came from a session in the header sets
+it (`_identify`); it is read only without the header, on GET and HEAD, and
+never under `/git/`, so a page of another site cannot write as the browser.
 
 `/start` is the one exception, at the width of two booleans: it is read
 before login and says whether the hub is empty, so the sign-in page
@@ -392,6 +416,15 @@ NEED_WRITE = ROLE_WRITE
 NEED_ADMIN = ROLE_ADMIN
 ROLE_RANK = {ROLE_READ: 1, ROLE_WRITE: 2, ROLE_ADMIN: 3}
 
+# The cookie of a browser sign-in: the session as it is in localStorage, so no
+# `HttpOnly` (it would protect nothing and keep the page from erasing it at
+# sign-out). 400 days, the most Chrome keeps one; the hub sets it again on every
+# answer to a request with a session, so it does not run out for a browser that
+# comes back.
+SESSION_COOKIE = "hammerola_session"
+SESSION_COOKIE_MAX_AGE = 400 * 24 * 60 * 60
+CLEAR_SESSION_COOKIE = f"{SESSION_COOKIE}=; Max-Age=0; Path=/"
+
 READ_ONLY_ERROR = "read-only access to this project"
 SHORT_PASSWORD_ERROR = "the new password is shorter than 8 characters"
 INVALID_LOGIN_ERROR = ("a login is lower-case letters, digits and . _ @ + ' -, "
@@ -491,12 +524,12 @@ BUILD_CONTENT_TYPES = {
        if suffix != ".json"},
 }
 
-# A build file opens to anybody holding the build's address for one of two
-# reasons, and this is the first of them: its EXTENSION. The documents the page
-# draws the model from (meta.json and each view's tessellation), the pictures
-# the front page shows through `<img>`, which carries no token, every type a
-# document is DRAWN as, and the files of a KiCad design (decision of
-# 2026-10-23, SPEC §4).
+# A build file opens to anybody holding the build's address (while guest view is
+# on, or to an account with a role) for one of two reasons, and this is the
+# first of them: its EXTENSION. The documents the page draws the model from
+# (meta.json and each view's tessellation), the pictures the front page shows
+# through `<img>`, which carries no token, every type a document is DRAWN as,
+# and the files of a KiCad design (decision of 2026-10-23, SPEC §4).
 #
 # The second reason is the build's OWN LIST, asked by `_listed_document`: a
 # document may be a file of any extension (`render.FILE_TYPE`), so no table of
@@ -515,6 +548,12 @@ OPEN_SUFFIXES = {".json", *render.DOCUMENT_TYPES, *render.KICAD_SUFFIXES}
 # The body of the refusal of a closed file asked for without a role or the
 # key; the status is `TOKEN_REFUSED_STATUS`, for its reasons.
 FILES_REFUSED_ERROR = "this link does not include the files of this build"
+
+
+def session_cookie(token: str) -> str:
+    """The `Set-Cookie` value that carries a browser sign-in."""
+    return (f"{SESSION_COOKIE}={token}; Secure; SameSite=Lax; Path=/; "
+            f"Max-Age={SESSION_COOKIE_MAX_AGE}")
 
 
 def files_key(secret: str, pid: str, build: str) -> str:
@@ -620,6 +659,12 @@ def _basic_password(header: str) -> str | None:
         return None
 
 
+def _is_page(tail: list[str]) -> bool:
+    """Is `tail`, the path under a build's address, the build's page rather
+    than one of its files?"""
+    return not tail or tail == ["index.html"]
+
+
 def _route_rest(pattern, segments: list[str]) -> list[str] | None:
     """The segments past `pattern`'s prefix, or None when it does not match.
 
@@ -713,6 +758,8 @@ def _route_project(handler, rest, query, trailing_slash, with_body):
         return handler._handle_names(rest[0])
     if len(rest) == 3 and rest[1] == "members":
         return handler._handle_member(rest[0], rest[2])
+    if len(rest) == 2 and rest[1] == "guest":
+        return handler._handle_guest(rest[0])
     return handler._error(404, "not found", {"Connection": "close"})
 
 
@@ -808,6 +855,9 @@ POST_ROUTES = (
     ((("api", "v1", "login"), 3),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._handle_login()),
+    ((("api", "v1", "logout"), 3),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._handle_logout()),
     ((("api", "v1", "me"), 4),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._handle_me(rest)),
@@ -872,6 +922,13 @@ class HubHandler(BaseHTTPRequestHandler):
     # Set by `_require`; read only after it has run on the same request.
     _login: str | None = None
     _session: str | None = None
+    # The `Set-Cookie` this request's answers carry, set by `_identify` and
+    # forgotten at the start of the next request on the connection.
+    _cookie: str | None = None
+
+    def handle_one_request(self):
+        self._cookie = None
+        super().handle_one_request()
 
     # -- plumbing --------------------------------------------------
     def log_message(self, fmt, *args):
@@ -900,6 +957,8 @@ class HubHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Security-Policy", CSP_HTML)
         for key, value in (extra or {}).items():
             self.send_header(key, value)
+        if self._cookie is not None:
+            self.send_header("Set-Cookie", self._cookie)
         self.end_headers()
 
     def _send(self, status: int, body: bytes, content_type: str,
@@ -961,7 +1020,7 @@ class HubHandler(BaseHTTPRequestHandler):
         return self._error(500, "internal error", {"Connection": "close"},
                            with_body=with_body)
 
-    def _serve_page(self, page, with_body: bool):
+    def _serve_page(self, page, with_body: bool, status: int = 200):
         """One of the three HTML documents, in this reader's own theme.
 
         One place for all three: the theme comes from the cookie and the reply
@@ -973,7 +1032,7 @@ class HubHandler(BaseHTTPRequestHandler):
             page(theme), settings.hub_name, settings.hub_logo is not None)
         document = render.feature_page(
             document, settings.enable_primitives, settings.enable_files)
-        self._send(200, document.encode("utf-8"), HTML_TYPE, CACHE_NONE,
+        self._send(status, document.encode("utf-8"), HTML_TYPE, CACHE_NONE,
                    PAGE_HEADERS, with_body)
         return None
 
@@ -1301,6 +1360,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 addresses["dev"] = f"{prefix}dev"
             secret = self.server.files_secret
             picker["role"] = role
+            picker["guest"] = self.server.accounts.guest_view(pid)
             picker["files_keys"] = {
                 name: files_key(secret, pid, member_address(address, login))
                 for name, address in addresses.items()}
@@ -1357,9 +1417,10 @@ class HubHandler(BaseHTTPRequestHandler):
         `render._documents` from the push, and every `file` in it was checked
         at publish time against the same path rule the request went through.
 
-        The cost is one `json.loads` of a file that is already PUBLIC —
-        anybody may fetch meta.json from this very address — so it hands an
-        attacker nothing he could not fetch himself, and it is paid only when
+        The cost is one `json.loads` of a file that every request reaching this
+        far may fetch from this very address (only a request with access gets
+        here: a role on the project, or guest view on), so it hands a reader
+        nothing they could not fetch themselves, and it is paid only when
         neither the token nor a key was presented.
 
         A missing or unreadable meta.json answers "not open" rather than
@@ -1380,22 +1441,52 @@ class HubHandler(BaseHTTPRequestHandler):
                 return True
         return False
 
+    def _has_role(self, pid: str) -> bool:
+        """Does the account of this request have a role on `pid`, the admin
+        included?"""
+        login = self._account()
+        return login is not None and self._role(login, pid) is not None
+
+    def _closed_project(self, pid: str, page: bool, with_body: bool):
+        """The 404 of an address under a project this request has no access to
+        (see `_serve_project`), the same for a project that is not there.
+
+        A page address is answered with the front page of the hub, its status
+        404: the bundle there shows the sign-in form, which can reload the
+        address once the reader is in. Anything else is the usual JSON 404.
+        """
+        login = self._account()
+        self._refuse(f"no access to {pid}, guest view is off", login)
+        if page:
+            return self._serve_page(render.index_page_html, with_body, 404)
+        return self._error(404, "not found", with_body=with_body)
+
     def _serve_project(self, rest: list[str], trailing_slash: bool,
                        with_body: bool, query: str = ""):
         """Everything under /project/.
 
         `query` is read by the comparison branch (`?v=<view>`, SPEC 3) and by
         the gate on a build's closed files (`?files=<key>`).
+
+        Who may look is decided once, here, and handed down as `access`: a
+        role on the project (or the admin), or guest view on for it. Without
+        it every branch answers 404, as for a project that is not there
+        (`_closed_project`), except a closed file with the key of its address,
+        and `builds.json`, which asks for an account on its own.
         """
         if not rest:
             return self._error(404, "not found", with_body=with_body)
         pid = rest[0]
         if not self.server.store.valid_pid(pid):
             return self._error(404, "not found", with_body=with_body)
+        guest = self.server.accounts.guest_view(pid)
+        access = guest or self._has_role(pid)
 
         # /project/<pid>/ opens whichever pointer this reader last looked at
         # (SPEC 9), a localStorage key, so a page reads it and leaves.
         if len(rest) == 1:
+            if not access:
+                return self._closed_project(pid, True, with_body)
             # The trailing slash matters: the page navigates by relative URL.
             if not trailing_slash:
                 return self._redirect(f"/project/{pid}/", with_body)
@@ -1408,8 +1499,10 @@ class HubHandler(BaseHTTPRequestHandler):
                 return None
             return self._serve_builds_json(pid, login, with_body)
         if second == VARIANTS_FILE and len(rest) == 2:
-            # Public: the owner chose that a reader without the token sees
-            # and switches every variant (SPEC §4).
+            # Open to guest view: the owner chose that a reader without the
+            # token sees and switches every variant (SPEC §4).
+            if not access:
+                return self._closed_project(pid, False, with_body)
             return self._send_file(self.server.store.variants_json_path(pid),
                                    CACHE_NONE, with_body)
 
@@ -1418,7 +1511,7 @@ class HubHandler(BaseHTTPRequestHandler):
         # `latest` of the variant `compare`.
         if second == VARIANT_SEGMENT:
             return self._serve_variant(pid, rest[2:], trailing_slash,
-                                       with_body, query)
+                                       with_body, query, access)
 
         # A comparison of two revisions. `compare` is in the fourth position
         # because it is a valid build id, so `/project/<pid>/compare/` could
@@ -1429,25 +1522,29 @@ class HubHandler(BaseHTTPRequestHandler):
             return self._serve_compare(
                 pid, rest[1], rest[3],
                 rest[4] if len(rest) == 5 else None,
-                query, trailing_slash, with_body)
+                query, trailing_slash, with_body, access)
 
         # `latest` and `dev` (SPEC 7.6) are the only moving targets, so no
         # cache; a commit directory never changes and gets a year (SPEC 3.2,
-        # 7.4). Checked FIRST: `dev` is rewritten in place and must never
-        # reach the immutable branch.
+        # 7.4), public while guest view is on and `private` while it is off,
+        # when a shared cache must not hand a file to a reader with no access.
+        # Checked FIRST: `dev` is rewritten in place and must never reach the
+        # immutable branch.
         if second in POINTER_NAMES:
             cache = CACHE_NONE
         elif self.server.store.valid_build_id(second):
-            cache = CACHE_IMMUTABLE
+            cache = CACHE_IMMUTABLE if guest else CACHE_IMMUTABLE_PRIVATE
+        elif not access:
+            return self._closed_project(pid, _is_page(rest[2:]), with_body)
         else:
             return self._error(404, "not found", with_body=with_body)
         return self._serve_build(pid, second,
                                  self.server.store.build_dir(pid, second),
                                  rest[2:], cache, trailing_slash, with_body,
-                                 query)
+                                 query, access)
 
     def _serve_variant(self, pid: str, rest: list[str], trailing_slash: bool,
-                       with_body: bool, query: str):
+                       with_body: bool, query: str, access: bool):
         """`/project/<pid>/v/<variant>/…`: another variant's `latest`, `dev`
         and `builds.json`, from `.variants/<variant>/`.
 
@@ -1462,30 +1559,35 @@ class HubHandler(BaseHTTPRequestHandler):
             if login is None:
                 return None
         if (len(rest) < 2 or not store.valid_variant(rest[0])
-                or rest[0] == MAIN_BRANCH):
+                or rest[0] == MAIN_BRANCH
+                or (login is None and rest[1] not in POINTER_NAMES)):
+            if not access:
+                return self._closed_project(pid, _is_page(rest[2:]), with_body)
             return self._error(404, "not found", with_body=with_body)
         variant = rest[0]
         if login is not None:
             return self._serve_builds_json(pid, login, with_body, variant)
-        if rest[1] not in POINTER_NAMES:
-            return self._error(404, "not found", with_body=with_body)
         return self._serve_build(
             pid, f"{VARIANT_SEGMENT}/{variant}/{rest[1]}",
             store.pointer_dir(pid, variant, rest[1]), rest[2:], CACHE_NONE,
-            trailing_slash, with_body, query)
+            trailing_slash, with_body, query, access)
 
     def _serve_build(self, pid: str, address: str, build_dir: Path,
                      tail: list[str], cache: str, trailing_slash: bool,
-                     with_body: bool, query: str):
+                     with_body: bool, query: str, access: bool):
         """One build's page or one of its files.
 
         `address` is the build's address past `/project/<pid>/` — a revision,
         `latest`, `dev` or `v/<variant>/latest` — which a redirect repeats and
         whose key opens its closed files (`files_key`); `tail` is the path
         under it. `cache` is the year for a revision and `no-cache` for a
-        pointer, which a key never makes private.
+        pointer, which a key never makes private. Without `access` (see
+        `_serve_project`) it is a 404 for everything but a closed file whose
+        key is right.
         """
         if not tail:
+            if not access:
+                return self._closed_project(pid, True, with_body)
             # The viewer fetches relative to its directory, so the slash
             # matters.
             if not trailing_slash:
@@ -1497,9 +1599,13 @@ class HubHandler(BaseHTTPRequestHandler):
         # or a document's path in the tree.
         name = "/".join(tail)
         if not _safe_build_path(name):
+            if not access:
+                return self._closed_project(pid, False, with_body)
             return self._error(404, "not found", with_body=with_body)
         # Generated, never read from the build directory.
         if name == "index.html":
+            if not access:
+                return self._closed_project(pid, True, with_body)
             return self._serve_build_page(build_dir, with_body,
                                           f"/project/{pid}/{address}/")
         # A file whose extension does not open it leaves to an account with a
@@ -1512,18 +1618,27 @@ class HubHandler(BaseHTTPRequestHandler):
         # The third costs a read of meta.json, so it is asked last — of a
         # request that presented nothing, which is the only one that needs it.
         # A file open because it is a document keeps the PUBLIC year: it is
-        # open to every reader of this address, exactly like a document whose
-        # extension opens it, so there is nothing for a shared cache to leak.
+        # open to every reader who may open this build, exactly like a
+        # document whose extension opens it, so there is nothing for a shared
+        # cache to leak.
+        #
+        # A key is a permission of its own, so it opens the file with no
+        # `access`; a request with neither is then a 404, and a 403 only for a
+        # reader who has `access` and not the file.
         if Path(name).suffix.lower() not in OPEN_SUFFIXES:
             if self._may_open_files(pid, address, query):
                 if cache == CACHE_IMMUTABLE:
                     cache = CACHE_IMMUTABLE_PRIVATE
+            elif not access:
+                return self._closed_project(pid, False, with_body)
             elif not self._listed_document(build_dir, name):
                 logger.warning(
                     f"refused: no role and no files key from "
                     f"{self.address_string()} for {self.path.split('?', 1)[0]}")
                 return self._error(TOKEN_REFUSED_STATUS, FILES_REFUSED_ERROR,
                                    with_body=with_body)
+        elif not access:
+            return self._closed_project(pid, False, with_body)
         # meta.json is written by the hub after validation; everything else in
         # a build directory arrived in the tarball and is served under the
         # narrow uploaded-file content-type whitelist.
@@ -1534,18 +1649,21 @@ class HubHandler(BaseHTTPRequestHandler):
     # -- one comparison of two revisions ----------------------------
     def _serve_compare(self, pid: str, old: str, new: str,
                        name: str | None, query: str, trailing_slash: bool,
-                       with_body: bool):
+                       with_body: bool, access: bool):
         """`/project/<pid>/<a>/compare/<b>/` and the two files under it.
 
-        The page is public (the build page's shell, identical everywhere,
-        no-cache per SPEC 7.4); the files are a computed answer behind a role
-        on the project, like asking for the computation (`_handle_compare`).
+        The page is open to `access` (the build page's shell, identical
+        everywhere, no-cache per SPEC 7.4), a 404 to any other; the files are
+        a computed answer behind a role on the project, like asking for the
+        computation (`_handle_compare`).
 
         The files get the year: both ends are always commits. Pointers are
         refused, as on the POST, because the cache is filed under the names
         asked with; the client resolves `latest` from `builds.json` first, and
         `dev` has no commit id.
         """
+        if name is None and not access:
+            return self._closed_project(pid, True, with_body)
         # The role first for the files, and BEFORE the ids are looked at,
         # for the reason `_serve_jobs` gives: a caller without one must not be
         # able to tell "no such revision" from "wrong token".
@@ -1705,19 +1823,42 @@ class HubHandler(BaseHTTPRequestHandler):
         it carries no account.
 
         `TOKEN_HEADER` first: a personal token as it is, or a browser sign-in.
-        Only when it is absent, and only for `basic` (the requests under
-        `/git/`), `Authorization: Basic`, whose password is a personal token
-        and whose login is not looked at. The order matters: the client
-        `hammerola` sends its header and, behind a password proxy, the proxy's
+        A session there is answered with the cookie that carries it
+        (`session_cookie`); a personal token, which machines use, is not.
+        When the header is present it alone decides, and an unknown value
+        means no account without a look at the cookie.
+
+        Only when it is absent: for `basic` (the requests under `/git/`),
+        `Authorization: Basic`, whose password is a personal token and whose
+        login is not looked at; and otherwise the cookie, on GET and HEAD
+        only. A write needs the header, so a page of another site cannot change
+        anything as the browser that signed in, and `/git/` is left out
+        because a GET there may start a repository, which `SameSite=Lax` lets
+        a link from another site send. A cookie that names no session is
+        answered with its erasure. The order matters: the client `hammerola`
+        sends its header and, behind a password proxy, the proxy's
         `Authorization` as well, which is then not read at all.
         """
+        accounts = self.server.accounts
         presented = self.headers.get(TOKEN_HEADER, "").strip()
         if presented:
-            return self.server.accounts.identify(presented)
+            login, session = accounts.identify(presented)
+            if session is not None:
+                self._cookie = session_cookie(presented)
+            return login, session
         if basic:
             password = _basic_password(self.headers.get("Authorization", ""))
             if password:
-                return self.server.accounts.login_of_token(password), None
+                return accounts.login_of_token(password), None
+            return None, None
+        if self.command in ("GET", "HEAD"):
+            held = render.cookie_value(self.headers.get("Cookie", ""),
+                                       SESSION_COOKIE)
+            if held:
+                login, session = accounts.identify_session(held)
+                if session is None:
+                    self._cookie = CLEAR_SESSION_COOKIE
+                return login, session
         return None, None
 
     def _account(self) -> str | None:
@@ -2730,6 +2871,17 @@ class HubHandler(BaseHTTPRequestHandler):
             return self._error(422, SHORT_PASSWORD_ERROR)
         return self._login_refused(login)
 
+    def _handle_logout(self):
+        """POST /api/v1/logout — end the browser sign-in this request came
+        with and erase its cookie. A personal token has no sign-in to end; the
+        cookie is erased all the same."""
+        if self._require(None, NEED_ACCOUNT, close=True) is None:
+            return None
+        if self._session is not None:
+            self.server.accounts.end_session(self._session)
+        self._cookie = CLEAR_SESSION_COOKIE
+        return self._json(200, {}, CACHE_NONE, {"Connection": "close"})
+
     def _login_refused(self, login: str | None):
         self._refuse("wrong login or password", login)
         return self._error(403, "wrong login or password")
@@ -2912,8 +3064,8 @@ class HubHandler(BaseHTTPRequestHandler):
     def _members_of(self, pid: str, with_body: bool = True,
                     close: bool = False, login: str | None = None) -> bool:
         """`write` on a project that is there: what the routes of a project's
-        members need. Answers the refusal itself. `login` when the route has
-        already asked for the account."""
+        members and of its guest view need. Answers the refusal itself.
+        `login` when the route has already asked for the account."""
         extra = {"Connection": "close"} if close else None
         if login is None:
             login = self._require(None, NEED_ACCOUNT, with_body, close)
@@ -2931,13 +3083,31 @@ class HubHandler(BaseHTTPRequestHandler):
         return True
 
     def _serve_members(self, pid: str, with_body: bool):
-        """GET /api/v1/projects/<pid>/members — who may do what here."""
+        """GET /api/v1/projects/<pid>/members — who may do what here, and
+        whether guest view is on."""
         if not self._members_of(pid, with_body):
             return None
         return self._json(
             200, {"admin": self.server.settings.hub_admin,
-                  "members": self.server.accounts.members(pid)},
+                  "members": self.server.accounts.members(pid),
+                  "guest": self.server.accounts.guest_view(pid)},
             CACHE_NONE, with_body=with_body)
+
+    def _handle_guest(self, pid: str):
+        """POST /api/v1/projects/<pid>/guest `{"on"}` — switch guest view of
+        the project: while on, a page anyone with a link may open without an account."""
+        if not self._members_of(pid, close=True):
+            return None
+        payload = self._json_body("guest body is too large")
+        if payload is None:
+            return None
+        on = payload.get("on")
+        if not isinstance(on, bool):
+            return self._error(422, "`on` must be true or false")
+        self.server.accounts.set_guest_view(pid, on)
+        logger.info(f"guest view of {pid} is {'on' if on else 'off'}, "
+                    f"by {self._login}")
+        return self._json(200, {"guest": on})
 
     def _handle_member(self, pid: str, login: str):
         """POST /api/v1/projects/<pid>/members/<login> `{"role"}` — give an

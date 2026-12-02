@@ -8,6 +8,11 @@ import React from 'react';
  *  hint on a row that has no room for a tooltip. */
 export const READ_ONLY = 'Read-only access';
 
+/** The line under a Share link while guest view is off (`guest: false` on
+ *  builds.json). */
+export const GUEST_OFF_HINT = 'Guest view is off: without an account this link shows “not found”. '
+  + 'Turn it on in Access.';
+
 /** The roles that may write: everything the hub's `write` routes take. */
 export const roleWrites = (role) => role === 'write' || role === 'admin';
 

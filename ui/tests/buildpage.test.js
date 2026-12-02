@@ -164,6 +164,15 @@ describe('the role builds.json names', () => {
     window_.props.onChanged()
     expect(loadBuilds).toHaveBeenCalledWith('sekrit', DEFAULT_VARIANT)
   })
+
+  it('reads builds.json again when the guest view switch changed, for the Share window\'s line', () => {
+    const b = reading({ ...LIST, role: 'write' })
+    const window_ = collect((() => { b.state.access = true; return b.render() })(),
+      (el) => (el.type === AccessWindow ? el : undefined))[0]
+    loadBuilds.mockClear()
+    window_.props.onGuest()
+    expect(loadBuilds).toHaveBeenCalledWith('sekrit', DEFAULT_VARIANT)
+  })
 })
 
 describe('the second view', () => {

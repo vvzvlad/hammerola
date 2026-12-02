@@ -29,8 +29,8 @@ from the top or from the bottom, with Download and Copy link for the zip at the 
 left of the page. It sits beside the board's view
 and does not replace it. A listed `.zip` is read as a set of Gerbers unless its entry
 says `"download": true`, and the zip opens
-to the link without a key like the other documents, so whoever has the link has the
-whole fabrication set.
+without a key like the other documents, so whoever may open the build (an account with
+a role, or anybody while the project's guest view is on) has the whole fabrication set.
 
 A KiCad schematic, a board and the 3D model of a board are documents like any
 other, one entry and one row each, with any caption, as many as the project has:
@@ -87,8 +87,9 @@ quantity in its Sum column and adds the rows up under the table, DNP parts left 
 KiCad has no price field of its own. A missing sheet, a sheet
 outside the project or under a name the
 alphabet refuses, more than 64 schematics or more than 8 levels of sheets refuse
-the push, naming the file. The files open to the link without a key: whoever has it can
-download the whole editable design.
+the push, naming the file. The files open without a key to whoever may open the build (an account with a role,
+or anybody while the project's guest view is on): they can download the whole editable
+design.
 
 ## The board in the model
 

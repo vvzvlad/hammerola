@@ -297,7 +297,7 @@ export default class BuildPage extends React.Component {
           )}
           {accessOpen && token && (
             <AccessWindow pid={PAGE.pid} token={token} onClose={() => this.setState({ access: false })}
-                          onChanged={() => this.loadBuilds()} />
+                          onChanged={() => this.loadBuilds()} onGuest={() => this.loadBuilds()} />
           )}
         </div>
       </AccessContext.Provider>

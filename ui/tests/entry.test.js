@@ -40,6 +40,7 @@ vi.mock('../src/hub.js', async (importOriginal) => ({
   loadStart: vi.fn(async () => null),
   signIn: vi.fn(),
   loadMe: vi.fn(async () => ({ login: 'owner', admin: true, token: null })),
+  logout: vi.fn(async () => ({})),
   issuePersonalToken: vi.fn(),
   changePassword: vi.fn(),
 }))
@@ -51,6 +52,11 @@ vi.mock('../src/store.js', async (importOriginal) => ({
   readToken: vi.fn(() => null),
   writeToken: vi.fn(),
   clearToken: vi.fn(),
+  clearSessionCookie: vi.fn(),
+  readClosedTried: vi.fn(() => false),
+  writeClosedTried: vi.fn(),
+  rememberReturnAddress: vi.fn(),
+  takeReturnAddress: vi.fn(() => null),
   readProjectView: vi.fn(() => null),
   readProjectSort: vi.fn(() => null),
   writeProjectView: vi.fn(),
@@ -58,18 +64,18 @@ vi.mock('../src/store.js', async (importOriginal) => ({
 }))
 
 import HammerolaEntry, {
-  AccountMenu, agentBrief, arrange, folderOf, HammerolaLogin, HammerolaProjects,
-  parseFragment, parseLoginLink, relTime, signInMessage, REMOVE_TITLE, RevLine, VIEW_BODIES,
+  AccountMenu, agentBrief, arrange, CLOSED_ADDRESS, folderOf, HammerolaLogin, HammerolaProjects,
+  parseFragment, parseLoginLink, relTime, sameSiteAddress, signInMessage, REMOVE_TITLE, RevLine, VIEW_BODIES,
 } from '../src/HammerolaEntry.jsx'
 import { READ_ONLY } from '../src/access.js'
 import { fresh, navigate } from '../src/address.js'
 import {
-  AccountRefused, changePassword, issuePersonalToken, loadIndex, loadMe, loadStart,
+  AccountRefused, changePassword, issuePersonalToken, loadIndex, loadMe, loadStart, logout,
   projectCard, projectUrl, signIn, Unauthorized,
 } from '../src/hub.js'
 import {
-  clearToken, readProjectSort, readProjectView, readToken, writeProjectSort,
-  writeProjectView, writeToken,
+  clearSessionCookie, clearToken, readClosedTried, readProjectSort, readProjectView, readToken,
+  rememberReturnAddress, takeReturnAddress, writeClosedTried, writeProjectSort, writeProjectView, writeToken,
 } from '../src/store.js'
 import { guardSubscribers } from './addressguard.js'
 import { collect, links, texts, titles } from './eltree.js'
@@ -773,6 +779,74 @@ describe('what Google\'s callback leaves in the address', () => {
     expect(loadIndex).toHaveBeenCalledWith('abc-DEF_123')
   })
 
+  describe('on a closed address', () => {
+    const FROM = '/project/p1/latest/'
+
+    it('is returned to once the cookie is made: /api/v1/me with the session, then the same address', async () => {
+      takeReturnAddress.mockReturnValueOnce(FROM)
+      const c = arrive('#session=abc-DEF_123')
+      c.replace = vi.fn()
+      HammerolaEntry.prototype.componentDidMount.call(c)
+      await vi.waitFor(() => expect(c.replace).toHaveBeenCalledWith(FROM))
+      expect(writeToken).toHaveBeenCalledWith('abc-DEF_123')
+      expect(loadMe).toHaveBeenCalledWith('abc-DEF_123')
+      expect(loadIndex).not.toHaveBeenCalled()
+    })
+
+    it('is returned to even when /api/v1/me failed', async () => {
+      loadMe.mockRejectedValueOnce(new TypeError('offline'))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      takeReturnAddress.mockReturnValueOnce(FROM)
+      const c = arrive('#session=abc')
+      c.replace = vi.fn()
+      HammerolaEntry.prototype.componentDidMount.call(c)
+      await vi.waitFor(() => expect(c.replace).toHaveBeenCalledWith(FROM))
+    })
+
+    it('goes to the list when no address was kept, and does not take another site\'s', () => {
+      expect(arrive('#session=abc').returnTo).toBeNull()
+      for (const other of ['//evil.example/x', 'https://evil.example/', '/\\evil.example', '']) {
+        takeReturnAddress.mockReturnValueOnce(other)
+        expect(arrive('#session=abc').returnTo).toBeNull()
+      }
+      expect(sameSiteAddress(FROM)).toBe(FROM)
+    })
+
+    it('forgets the kept address when the sign-in was refused, and stays at the door', () => {
+      takeReturnAddress.mockReturnValueOnce(FROM)
+      const c = arrive('#signin=cancelled')
+      expect(takeReturnAddress).toHaveBeenCalledTimes(1)
+      expect(c.returnTo).toBeNull()
+    })
+  })
+
+  describe('Sign in with Google', () => {
+    const doorOf = (c) => {
+      const door = new HammerolaLogin({
+        ...HammerolaLogin.defaultProps, ...HammerolaEntry.prototype.render.call(c).props,
+        start: { google: true },
+      })
+      return links(door.render()).find((a) => a.props.href === '/auth/google')
+    }
+
+    afterEach(() => { window.history.replaceState(null, '', '/') })
+
+    it('keeps a closed address before leaving for Google', () => {
+      window.history.replaceState(null, '', '/project/p1/latest/?files=k')
+      doorOf(page(null)).props.onClick()
+      expect(rememberReturnAddress).toHaveBeenCalledWith('/project/p1/latest/?files=k')
+    })
+
+    it('keeps nothing on the front page itself, and drops an address an abandoned sign-in left', () => {
+      window.history.replaceState(null, '', '/')
+      const door = doorOf(page(null))
+      takeReturnAddress.mockClear()
+      door.props.onClick()
+      expect(rememberReturnAddress).not.toHaveBeenCalled()
+      expect(takeReturnAddress).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('says why a sign-in failed under the form, and wipes the address', () => {
     const c = arrive('#signin=expired')
     expect(c.state.refused).toBe('Sign-in took too long, try again')
@@ -842,6 +916,26 @@ describe('arriving with a token already stored', () => {
 })
 
 describe('signing out', () => {
+  it('ends the sign-in at the hub and erases the cookie, then forgets the token', () => {
+    const c = page('sekrit')
+    HammerolaEntry.prototype.signOut.call(c)
+    expect(logout).toHaveBeenCalledWith('sekrit')
+    expect(clearSessionCookie).toHaveBeenCalled()
+    expect(clearToken).toHaveBeenCalled()
+  })
+
+  it('forgets everything in the browser even when the hub cannot be reached', async () => {
+    logout.mockRejectedValue(new TypeError('offline'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const c = page('sekrit')
+    c.state = { ...c.state, projects: [projectCard(CARD)] }
+    HammerolaEntry.prototype.signOut.call(c)
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith('logout', expect.any(TypeError)))
+    expect(clearSessionCookie).toHaveBeenCalled()
+    expect(clearToken).toHaveBeenCalled()
+    expect(c.state).toMatchObject({ token: null, projects: null })
+  })
+
   it('takes the token out of storage and the list off the screen', () => {
     // Both halves, because the list is the thing the token bought: clearing the
     // key while leaving the cards rendered would show a signed-out page full of
@@ -852,6 +946,78 @@ describe('signing out', () => {
     expect(clearToken).toHaveBeenCalled()
     expect(c.state.token).toBeNull()
     expect(c.state.projects).toBeNull()
+  })
+})
+
+// -- a project address the hub did not open -----------------------------------
+
+describe('the front page on the address of a closed project', () => {
+  const ADDRESS = '/project/p1/latest/'
+  const closedPage = (token) => {
+    const c = page(token)
+    c.reload = vi.fn()
+    return c
+  }
+
+  beforeEach(() => { window.history.replaceState(null, '', ADDRESS) })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('asks /api/v1/me once with the token, which sets the cookie, and reloads the address', async () => {
+    const c = closedPage('sekrit')
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    await vi.waitFor(() => expect(c.reload).toHaveBeenCalledTimes(1))
+    expect(writeClosedTried).toHaveBeenCalledWith(ADDRESS)
+    expect(loadMe).toHaveBeenCalledWith('sekrit')
+    expect(loadIndex).not.toHaveBeenCalled()
+  })
+
+  it('reloads even when /api/v1/me failed: the address is marked tried', async () => {
+    loadMe.mockRejectedValueOnce(new TypeError('offline'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const c = closedPage('sekrit')
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    await vi.waitFor(() => expect(c.reload).toHaveBeenCalledTimes(1))
+    expect(writeClosedTried).toHaveBeenCalledWith(ADDRESS)
+  })
+
+  it('does not try twice: the door says there is no such project', () => {
+    readClosedTried.mockReturnValueOnce(true)
+    const c = closedPage('sekrit')
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    expect(loadMe).not.toHaveBeenCalled()
+    expect(c.reload).not.toHaveBeenCalled()
+    expect(loadIndex).not.toHaveBeenCalled()
+    const screen = HammerolaEntry.prototype.render.call(c)
+    expect(screen.type.name).toBe('HammerolaLogin')
+    expect(screen.props.notice).toBe('No such project, or no access to it.')
+    expect(CLOSED_ADDRESS).toBe('No such project, or no access to it.')
+  })
+
+  it('shows the same line without a token, and asks for no list', () => {
+    const c = closedPage(null)
+    HammerolaEntry.prototype.componentDidMount.call(c)
+    expect(loadMe).not.toHaveBeenCalled()
+    expect(loadIndex).not.toHaveBeenCalled()
+    expect(HammerolaEntry.prototype.render.call(c).props.notice).toBe(CLOSED_ADDRESS)
+    const door = new HammerolaLogin({ ...HammerolaLogin.defaultProps, notice: CLOSED_ADDRESS })
+    expect(texts(door.render())).toContain(CLOSED_ADDRESS)
+  })
+
+  it('reloads the same address after a sign-in, with the cookie it has made, and shows no list', async () => {
+    signIn.mockResolvedValue({ token: 'session' })
+    const c = closedPage(null)
+    await HammerolaEntry.prototype.signIn.call(c, { login: 'alice', password: 'pw-of-alice', newPassword: '' })
+    expect(writeToken).toHaveBeenCalledWith('session')
+    expect(loadMe).toHaveBeenCalledWith('session')
+    expect(c.reload).toHaveBeenCalledTimes(1)
+    expect(loadIndex).not.toHaveBeenCalled()
+    expect(c.state.projects).toBeNull()
+  })
+
+  it('says nothing of a closed address on the front page itself', () => {
+    window.history.replaceState(null, '', '/')
+    const c = closedPage(null)
+    expect(HammerolaEntry.prototype.render.call(c).props.notice).toBe('')
   })
 })
 

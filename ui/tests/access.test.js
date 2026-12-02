@@ -11,16 +11,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { READ_ONLY, accessOf } from '../src/access.js'
 import {
-  AccessWindow, LOST_ACCESS, NO_SUCH_ACCOUNT, NO_SUCH_ACCOUNT_ERROR, accessTrouble,
+  AccessWindow, GUEST_LABEL, LOST_ACCESS, NO_SUCH_ACCOUNT, NO_SUCH_ACCOUNT_ERROR, accessTrouble,
 } from '../src/accesswindow.jsx'
 import { AccountsWindow, projectsLine, sendLine } from '../src/accountswindow.jsx'
 import { headerView } from '../src/Header.jsx'
+import Header from '../src/Header.jsx'
 import HammerolaViewer from '../src/HammerolaViewer.jsx'
 import {
-  AccountRefused, READ_ONLY_ERROR, Unauthorized, askHub, hubTrouble, loadBuilds, loadMembers, oneTimeLink,
+  AccountRefused, READ_ONLY_ERROR, Unauthorized, askHub, hubTrouble, loadBuilds, loadMembers, logout, oneTimeLink,
   removeMember, setMember, startCompare,
 } from '../src/hub.js'
 import { LOCKED } from '../src/panelstyle.js'
+import { collect, links, texts } from './eltree.js'
 import { addNode, emptyProposal } from '../src/proposal.js'
 import { revisionView } from '../src/revisionview.js'
 import { makeComponent } from './component.js'
@@ -166,7 +168,7 @@ describe('the Access calls', () => {
     return fetch
   }
   const window_ = () => {
-    const w = new AccessWindow({ pid: 'p1', token: 't', onClose() {}, onChanged: vi.fn() })
+    const w = new AccessWindow({ pid: 'p1', token: 't', onClose() {}, onChanged: vi.fn(), onGuest: vi.fn() })
     w.setState = (patch) => { w.state = { ...w.state, ...patch } }
     return w
   }
@@ -188,6 +190,42 @@ describe('the Access calls', () => {
     expect(JSON.parse(init.body)).toEqual({ role: 'write' })
     expect(init.headers['X-Hammerola-Token']).toBe('t')
     expect(fetch.mock.calls[1][0]).toBe('/api/v1/projects/p1/members')
+  })
+
+  it('switches guest view at once with a POST, and reads the list again', async () => {
+    const fetch = calls()
+    const w = window_()
+    await w.setGuest(true)
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/v1/projects/p1/guest')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ on: true })
+    expect(init.headers['X-Hammerola-Token']).toBe('t')
+    expect(fetch.mock.calls[1][0]).toBe('/api/v1/projects/p1/members')
+    // The Share window's line reads builds.json, so the page is asked to read it again.
+    expect(w.props.onGuest).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the switch over the members with the state the hub gave', () => {
+    expect(GUEST_LABEL).toBe('Guest view — anyone with a link sees the model, without an account')
+    const drawn = (guest) => {
+      const w = window_()
+      w.state = { ...w.state, list: { admin: 'owner', members: [], guest } }
+      return w.render()
+    }
+    const box = (guest) => collect(drawn(guest), (el) => (el.type === 'input' && el.props.type === 'checkbox' ? el : undefined))
+    expect(box(true)[0].props.checked).toBe(true)
+    expect(box(false)[0].props.checked).toBe(false)
+    expect(texts(drawn(false))).toContain(GUEST_LABEL)
+    // Nothing of it before the list is read.
+    expect(texts(window_().render())).not.toContain(GUEST_LABEL)
+  })
+
+  it('says what a failed switch was refused with, in the hub\'s words', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(403, { error: READ_ONLY_ERROR })))
+    const w = window_()
+    await w.setGuest(true)
+    expect(w.state.failed).toBe(READ_ONLY_ERROR)
   })
 
   it('removes with a DELETE', async () => {
@@ -251,6 +289,82 @@ describe('the Access calls', () => {
     await w.load()
     expect(w.state).toMatchObject({ failed: READ_ONLY_ERROR, lost: false })
     expect(w.props.onChanged).not.toHaveBeenCalled()
+  })
+})
+
+describe('the token popover', () => {
+  const popover = (token) => {
+    const h = new Header({
+      meta: { title: 'x' }, token, theme: 'light', builds: null,
+      parts: () => ({ toast() {} }), onToken() {}, onTheme() {}, onRename() {}, onFiles() {}, shutPage() {},
+    })
+    h.state = { ...h.state, narrow: false }
+    return h.render()
+  }
+
+  const SIGN_IN = 'Sign in on the hub\'s main page'
+  /** The links of the popover that carry the sentence, apart from the header's own mark. */
+  const signInLinks = (token) => links(popover(token)).filter((a) => texts(a).includes(SIGN_IN))
+
+  it('points a viewer to the main page to sign in, with a link to /', () => {
+    const found = signInLinks(null)
+    expect(found).toHaveLength(1)
+    expect(found[0].props.href).toBe('/')
+  })
+
+  it('has no such link for a token that is already in', () => {
+    expect(signInLinks('t')).toEqual([])
+  })
+})
+
+describe('signing out of the build page', () => {
+  it('sends POST /api/v1/logout with the token header', async () => {
+    const fetch = vi.fn(async () => reply(200, {}))
+    vi.stubGlobal('fetch', fetch)
+    await logout('sekrit')
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/v1/logout')
+    expect(init.method).toBe('POST')
+    expect(init.headers['X-Hammerola-Token']).toBe('sekrit')
+  })
+
+  // Remove in the token popover: `tokenClear` of the header's values.
+  const remove = () => {
+    const onToken = vi.fn()
+    const view = headerView({}, {
+      meta: { title: 'x' }, token: 'sekrit', readOnly: false, theme: 'light', builds: null,
+      parts: { toast() {} },
+    }, {
+      stop: (fn) => fn, setState() {}, shutPage() {}, onToken, onTheme() {},
+      onRename() {}, onFiles() {}, onAccess() {},
+    })
+    view.tokenClear({})
+    return onToken
+  }
+  const eraseCookie = () => { document.cookie = 'hammerola_session=; Max-Age=0; Path=/' }
+
+  it('ends the sign-in at the hub and erases the cookie', async () => {
+    const fetch = vi.fn(async () => reply(200, {}))
+    vi.stubGlobal('fetch', fetch)
+    document.cookie = 'hammerola_session=abc;Path=/'
+    const onToken = remove()
+    expect(fetch.mock.calls[0][0]).toBe('/api/v1/logout')
+    expect(fetch.mock.calls[0][1].headers['X-Hammerola-Token']).toBe('sekrit')
+    expect(document.cookie).not.toContain('hammerola_session')
+    expect(onToken).toHaveBeenCalledWith(null)
+    eraseCookie()
+  })
+
+  it('erases the cookie and forgets the token even when the hub cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    document.cookie = 'hammerola_session=abc;Path=/'
+    const onToken = remove()
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('logout', expect.any(TypeError)))
+    expect(document.cookie).not.toContain('hammerola_session')
+    expect(onToken).toHaveBeenCalledWith(null)
+    warn.mockRestore()
+    eraseCookie()
   })
 })
 

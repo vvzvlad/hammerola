@@ -614,7 +614,8 @@ export class HmrViewport extends HTMLElement {
       // Before anything is torn down, so a 404 leaves the current scene intact.
       //
       // The header goes only where the interface put a token in the state; a
-      // build page's view files are public.
+      // build page's view files need no header (guest view on, or the sign-in
+      // cookie that same-origin fetches carry).
       //
       // `secret`, not `token`, which is the load-ordering number above.
       const secret = this.state.token;

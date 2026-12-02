@@ -12,7 +12,8 @@
 //     /start                            where to get the skill and the client,
 //                                       and whether anything is published here
 //                                       yet -- PUBLIC. `meta.json` below is
-//                                       asked for without a token as well;
+//                                       asked for without a token as well,
+//                                       where guest view is on;
 //                                       what is special here is that the
 //                                       ANSWER is for a reader who has no
 //                                       token at all
@@ -25,7 +26,7 @@
 //                                       the asker's `role` and the keys of the
 //                                       files -- a role on the project
 //     /project/<pid>/variants.json      the project's variants, its branches:
-//                                       the default first -- PUBLIC
+//                                       the default first -- guest view, or a role
 //     /project/<pid>/v/<variant>/...    `builds.json`, `latest/` and `dev/` of
 //                                       a variant other than the default; a
 //                                       revision has one address whichever
@@ -263,7 +264,7 @@ export async function loadBuilds(token, variant) {
  * The project's variants, `{default, variants: [{name, label}]}`, or null.
  *
  * Without the token, which this list does not need: a reader holding a link
- * sees and switches every variant. Null for any failure, since the page is
+ * to a project with guest view on sees and switches every variant. Null for any failure, since the page is
  * whole without a switcher.
  */
 export const loadVariants = (pid) =>
@@ -341,6 +342,13 @@ export const signIn = (login, password, newPassword) => accountCall(
   '/api/v1/login', null, 'POST',
   newPassword ? { login, password, new: newPassword } : { login, password });
 
+/**
+ * `POST /api/v1/logout`: the hub forgets this browser sign-in and answers with
+ * the erasure of its cookie. The caller forgets the token and the cookie
+ * itself whatever this answers (`clearSessionCookie`, `clearToken`).
+ */
+export const logout = (token) => accountCall('/api/v1/logout', token, 'POST', {});
+
 /** `GET /api/v1/me`: `{login, admin, token, has_password}`; `token` is null before one was issued. */
 export const loadMe = (token) => accountCall('/api/v1/me', token, 'GET');
 
@@ -380,8 +388,12 @@ export const deleteAccount = (token, login) => accountCall(accountUrl(login), to
 export const oneTimeLink = (login, password) => (
   `${window.location.origin}/#login=${encodeURIComponent(login)}&otp=${password}`);
 
-/** `GET /api/v1/projects/<pid>/members` (`write`): `{admin, members: [{login, role}]}`. */
+/** `GET /api/v1/projects/<pid>/members` (`write`): `{admin, members: [{login, role}], guest}`. */
 export const loadMembers = (token, pid) => accountCall(membersUrl(pid), token, 'GET');
+
+/** `POST /api/v1/projects/<pid>/guest` (`write`): guest view on or off, `{guest}`. */
+export const setGuestView = (token, pid, on) => accountCall(
+  `/api/v1/projects/${encodeURIComponent(pid)}/guest`, token, 'POST', { on });
 
 /** `POST /api/v1/projects/<pid>/members/<login>`: gives the role, or changes it. */
 export const setMember = (token, pid, login, role) => accountCall(

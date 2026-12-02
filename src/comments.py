@@ -9,7 +9,7 @@ reads over the HTTP API under the same role. Layout (SPEC 7A.3):
     <data>/comments/<pid>/<id>.shot.<ext>    the viewer's own render of the frame
 
 Deliberately outside the build directory (SPEC 7A.3): build directories are
-public and cached `immutable`, while this queue is not public (SPEC 7A.2); and a
+public while guest view is on and cached `immutable`, while this queue is not public (SPEC 7A.2); and a
 comment is about the project (its catalogue key survives later revisions), so it
 outlives a build somebody deletes. Only the link back to the frame stops opening.
 

@@ -3,6 +3,10 @@
 // hub's admin; the hub refuses everyone else (`GET …/members` is a `write`
 // route), and the header has the item grey for `read`.
 //
+// Over the list is the Guest view switch: on, anybody holding a link sees the
+// model without an account (`guest` of the same answer); a change is a POST at
+// once, like a role's.
+//
 // A role is `read` (clone) or `write` (clone and push, and hand out roles); the
 // hub's admin has every project and is named in a line above the list, not in
 // it. Changing a role is a POST at once, Remove a DELETE, Add a POST for the
@@ -18,7 +22,7 @@
 import React from 'react';
 
 import { closeOnEscape, NO_ANSWER } from './dialog.js';
-import { AccountRefused, loadMembers, removeMember, setMember } from './hub.js';
+import { AccountRefused, loadMembers, removeMember, setGuestView, setMember } from './hub.js';
 import { DIALOG_BOX, DIALOG_BUTTON, DIALOG_FIELD, DIALOG_OVERLAY } from './panelstyle.js';
 import { css, SANS } from './style.jsx';
 
@@ -31,6 +35,9 @@ export const NO_SUCH_ACCOUNT = 'No such account; the hub\'s admin creates accoun
 /** The hub's own text for a login it has no account for (`NO_SUCH_ACCOUNT_ERROR`
  *  in src/app.py); the one 404 of Add that means it. */
 export const NO_SUCH_ACCOUNT_ERROR = 'no such account';
+
+/** The switch's label. */
+export const GUEST_LABEL = 'Guest view — anyone with a link sees the model, without an account';
 
 /** What the window says once the account can no longer list the members. */
 export const LOST_ACCESS = 'You no longer manage access to this project';
@@ -57,8 +64,10 @@ const SELECT = `${DIALOG_FIELD};font:500 12px ${SANS};`;
 
 /**
  * The window. Props: `pid`, `token` (the account's, which the hub reads the
- * role off), `onClose()` and `onChanged()`, called when a change of this
- * window took the account's own access away. Escape and a click outside the
+ * role off), `onClose()`, `onChanged()`, called when a change of this
+ * window took the account's own access away, and `onGuest()`, called after the
+ * guest view switch changed (the Share window reads it off `builds.json`).
+ * Escape and a click outside the
  * card close it.
  */
 export class AccessWindow extends React.Component {
@@ -107,6 +116,13 @@ export class AccessWindow extends React.Component {
     return true;
   }
 
+  /** Immediately, as the box is ticked. */
+  setGuest = async (on) => {
+    const done = await this.change(() => setGuestView(this.props.token, this.props.pid, on), false);
+    if (done) this.props.onGuest();
+    return done;
+  };
+
   /** Immediately, as the dropdown changes. */
   setRole = (login, role) => this.change(
     () => setMember(this.props.token, this.props.pid, login, role), false);
@@ -145,6 +161,13 @@ export class AccessWindow extends React.Component {
           <div style={css(`font:700 15px ${SANS}`)}>Access</div>
           {list && (
             <div style={css(`font:400 12px/1.6 ${SANS};color:var(--text-muted)`)}>{adminLine(list.admin)}</div>
+          )}
+          {list && (
+            <label style={css(`display:flex;align-items:center;gap:8px;font:500 12.5px ${SANS};cursor:pointer`)}>
+              <input type="checkbox" checked={!!list.guest} disabled={this.state.busy}
+                     onChange={(event) => this.setGuest(event.target.checked)} />
+              {GUEST_LABEL}
+            </label>
           )}
           {list && list.members.map((member) => this.row(member))}
           {list && !list.members.length && (
