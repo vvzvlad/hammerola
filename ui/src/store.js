@@ -8,13 +8,17 @@
 // by design too) so that editing one model and viewing another do not collide;
 // the token, the project-list arrangement, the retina setting, the camera's
 // perspective, the hover highlight and the Studio look are one key for the
-// whole site.
+// whole site. Beside them: the hub's sign-in cookie, which this module only
+// erases, and two things in `sessionStorage`, a tab's own memory: a flag (a
+// closed address, tried once) and the closed address a Google sign-in was
+// started from.
 //
-// EVERY access goes through the two functions at the top and the cookie's two
-// at the bottom. `localStorage` and `document.cookie` THROW on the getter in a
-// private window, with site data blocked, or in a sandboxed frame, and a throw
-// here happens during render. `tests/test_ui_source.py` holds both to one site
-// per side and to a `try` around every access.
+// EVERY access goes through the two functions at the top, the cookie's one and
+// the `sessionStorage` ones. `localStorage`, `sessionStorage` and
+// `document.cookie` THROW on the getter in a private window, with site data
+// blocked, or in a sandboxed frame, and a throw here happens during render.
+// `tests/test_ui_source.py` holds each to its own site and to a `try` around
+// every access.
 
 import { POINTER_NAMES } from './hub.js';
 
@@ -67,6 +71,76 @@ export function writeToken(value) {
 }
 
 export const clearToken = () => write(TOKEN_KEY, null);
+
+// -- the cookie of the browser sign-in ----------------------------------------
+// The hub sets `hammerola_session` on its own, on every answer to a request that
+// carried a session (src/app.py, `session_cookie`): a link and the loads of a
+// page cannot carry the header. Only the erasure is written here, at sign-out.
+
+const SESSION_COOKIE = 'hammerola_session';
+
+export function clearSessionCookie() {
+  try {
+    document.cookie = `${SESSION_COOKIE}=; Max-Age=0; Path=/`;
+  } catch (error) {
+    // The hub's own answer to the sign-out erases it as well.
+    console.warn('cookie', error);
+  }
+}
+
+// -- a closed address, tried once ----------------------------------------------
+// A page address the hub answered with its front page (`No such project, or no
+// access to it`): a browser that signed in before the cookie existed holds a
+// token and no cookie, so the front page asks `/api/v1/me` with the token, which
+// sets the cookie, and reloads the address once. This is the once: a tab's own
+// memory, so a closed tab forgets it and another tab has its own.
+
+const closedKey = (address) => `${NS}closed.${address}`;
+
+export function readClosedTried(address) {
+  try {
+    return sessionStorage.getItem(closedKey(address)) !== null;
+  } catch (error) {
+    console.warn('storage', error);
+    // Nothing remembered would mean a reload at every load of the address.
+    return true;
+  }
+}
+
+export function writeClosedTried(address) {
+  try {
+    sessionStorage.setItem(closedKey(address), '1');
+  } catch (error) {
+    console.warn('storage', error);
+  }
+}
+
+// -- the address a Google sign-in was started from -----------------------------
+// Google's callback always lands on `/#session=…`, so a sign-in begun on a closed
+// address would end at the list. The address is kept here across the round trip
+// and used once: `takeReturnAddress` reads it and forgets it in the same call.
+
+const RETURN_KEY = `${NS}return`;
+
+export function rememberReturnAddress(address) {
+  try {
+    sessionStorage.setItem(RETURN_KEY, address);
+  } catch (error) {
+    // The sign-in still works; it ends at the list instead of the address.
+    console.warn('storage', error);
+  }
+}
+
+export function takeReturnAddress() {
+  try {
+    const address = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    return address;
+  } catch (error) {
+    console.warn('storage', error);
+    return null;
+  }
+}
 
 // -- notes ------------------------------------------------------------------
 // A note is a property of a part and belongs to the project, not to a build or

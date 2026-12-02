@@ -32,6 +32,16 @@
  *                 the token opens, so there is no separate check call.
  *   account    -> the header's menu (`AccountMenu`): the personal token that
  *                 `hammerola login` asks for, a new password, sign out.
+ *   closed     -> on any address but `/`: a project page the hub answered with
+ *                 this page, 404 (guest view off, no role). Never the list: a
+ *                 token with no try yet makes one `/api/v1/me` call, which sets
+ *                 the sign-in cookie, and reloads the address; otherwise the
+ *                 door says there is no such project, and a sign-in reloads
+ *                 the address (`HammerolaEntry.reloadClosed`). Google's callback
+ *                 lands on `/` whatever it began on, so `Sign in with Google` on
+ *                 a closed address keeps that address in `sessionStorage`
+ *                 (`rememberReturnAddress`) and the return goes back to it
+ *                 (`returnClosed`).
  *
  * No account, no list: unlike a build, this page enumerates the whole hub, so
  * there is no view-only state. `/index.json` answers 403 without an account
@@ -61,7 +71,7 @@ import { COPY_LABELS, copyLines } from './copytext.js';
 import { format, navigate, parse, respell, subscribe, unsubscribe } from './address.js';
 import {
   AccountRefused, changePassword, deleteProject, hubOrigin, issuePersonalToken,
-  loadIndex, loadMe, loadStart, projectCard, projectUrl, signIn, stamp,
+  loadIndex, loadMe, loadStart, logout, projectCard, projectUrl, signIn, stamp,
   Unauthorized,
 } from './hub.js';
 import {
@@ -71,8 +81,10 @@ import {
   SUNKEN, TAB_OFF, TAB_ON, TITLE, WORDMARK,
 } from './panelstyle.js';
 import {
-  PROJECT_SORTS, PROJECT_VIEWS, clearToken, readProjectSort, readProjectView,
-  readToken, writeProjectSort, writeProjectView, writeToken,
+  PROJECT_SORTS, PROJECT_VIEWS, clearSessionCookie, clearToken, readClosedTried,
+  readProjectSort, readProjectView, readToken, rememberReturnAddress, takeReturnAddress,
+  writeClosedTried, writeProjectSort,
+  writeProjectView, writeToken,
 } from './store.js';
 import {
   css, FONTS, SANS, MONO, Mark, PAGE_BG, PAGE_FG,
@@ -411,12 +423,23 @@ const poweredBy = () => (
      style={css(`font:400 11px ${SANS};color:var(--text-faint);text-decoration:none`)}>Powered by hammerola</a>
 );
 
+/** What the door says over the form on a page address the hub did not open: a
+ *  project that is not there and one the reader has no access to read alike. */
+export const CLOSED_ADDRESS = 'No such project, or no access to it.';
+
+/** An address of this site kept from before a sign-in, or null for anything
+ *  else: the value comes from `sessionStorage`, and `location.replace` must not
+ *  be handed another site's address. */
+export const sameSiteAddress = (address) => (
+  typeof address === 'string' && /^\/(?![/\\])/.test(address) ? address : null);
+
 /**
  * The door: the screen a refusal looks like.
  *
- * It has one state. Holding a token the hub accepts means being on the list
- * instead, so a signed-in half would be unreachable; signing out lives in the
- * list's header.
+ * It has one state. On `/`, holding a token the hub accepts means being on the
+ * list instead, so a signed-in half would be unreachable; signing out lives in
+ * the list's header. On a closed address the door is also what a signed-in
+ * reader with no access to it sees.
  */
 export class HammerolaLogin extends React.Component {
   static defaultProps = {
@@ -424,6 +447,11 @@ export class HammerolaLogin extends React.Component {
     animate: true,
     busy: false,
     error: '',
+    // A line over the form that is not a refusal of it: the address asked for
+    // is closed (`CLOSED_ADDRESS`).
+    notice: '',
+    // Called as `Sign in with Google` is followed, before the browser leaves.
+    onGoogle: undefined,
     // The hub took the password as a one-time one and wants its own: the form
     // grows the two fields for it. `initialLogin` and `initialPassword` are what
     // a one-time link carried.
@@ -552,7 +580,7 @@ export class HammerolaLogin extends React.Component {
   }
 
   render() {
-    const { description, animate, busy, start, setPassword } = this.props;
+    const { description, animate, busy, start, setPassword, notice } = this.props;
     const error = this.props.error
       || (this.state.missing ? 'Enter the new password.' : '')
       || (this.state.mismatch ? 'The two new passwords differ.' : '');
@@ -581,6 +609,9 @@ export class HammerolaLogin extends React.Component {
           </div>
 
           <div style={css('width:100%;display:flex;flex-direction:column;gap:10px;margin-top:26px')}>
+            <div style={css(notice ? `font:500 12.5px/1.5 ${SANS};color:var(--text);text-align:center` : HIDDEN)}>
+              {notice}
+            </div>
             {/* THE FIELD IS RECESSED AT REST AND RISES TO THE CARD ON FOCUS, which
                 is what the three fills say and the one thing to get right when
                 reading them: `--sunken-bg` is a surface set INTO whatever it
@@ -620,14 +651,16 @@ export class HammerolaLogin extends React.Component {
             <div style={css(`font:400 11px/1.6 ${SANS};color:var(--text-muted);text-align:center`)}>
               {setPassword
                 ? 'This password works once: choose your own, at least 8 characters.'
-                : 'Kept in this browser only. A build somebody linked you to '
-                  + 'opens without it; the list of what is here does not.'}
+                : 'Kept in this browser. A build somebody linked you to opens '
+                  + 'without it only where its project has guest view on; the '
+                  + 'list of what is here does not.'}
             </div>
           </div>
 
           {start && start.google && (
             <a
               href="/auth/google"
+              onClick={this.props.onGoogle}
               style={css(`margin-top:14px;font:600 12.5px ${SANS};color:var(--accent);text-decoration:none`)}
             >
               Sign in with Google
@@ -1748,9 +1781,14 @@ export default class HammerolaEntry extends React.Component {
     // session, stored as the token the page signs in with, or the reason it
     // did not end in one.
     const back = parseFragment(hash);
+    // The closed address the sign-in was started from, if it was: the callback
+    // lands on `/` whatever it was (`returnClosed`). Forgotten on a refusal too.
+    this.returnTo = null;
+    const from = back.session || back.signin ? takeReturnAddress() : null;
     if (back.session) {
       writeToken(back.session);
       this.state.token = back.session;
+      this.returnTo = sameSiteAddress(from);
     } else if (back.signin) {
       this.state.refused = signInMessage(back);
     }
@@ -1760,7 +1798,64 @@ export default class HammerolaEntry extends React.Component {
     if (this.link) this.state.setPassword = true;
   }
 
+  /**
+   * Is this page a project address the hub answered with the front page: any
+   * address but `/` (src/app.py, `_closed_project`). It never draws the list.
+   */
+  closedAddress() {
+    return window.location.pathname !== '/';
+  }
+
+  /**
+   * The same address again, this time carrying the sign-in cookie. A
+   * `GET /api/v1/me` with the token is what sets it (every answer to a session
+   * does); the reload follows whatever that answered. The address is marked
+   * tried first, so a reader with no access to it is not reloaded forever.
+   */
+  reloadClosed(token) {
+    writeClosedTried(this.address());
+    return loadMe(token).then(() => {}, (error) => console.warn('me', error))
+      .then(() => this.reload());
+  }
+
+  /**
+   * Back to the closed address a Google sign-in began on, carrying the cookie:
+   * the callback's session is only in `localStorage`, and the `GET /api/v1/me`
+   * with it is what sets the cookie the address needs.
+   */
+  returnClosed(token, address) {
+    return loadMe(token).then(() => {}, (error) => console.warn('me', error))
+      .then(() => this.replace(address));
+  }
+
+  reload() {
+    window.location.reload();
+  }
+
+  replace(address) {
+    window.location.replace(address);
+  }
+
+  /** The address as the once-only flag names it. */
+  address() {
+    return window.location.pathname + window.location.search;
+  }
+
   componentDidMount() {
+    if (this.returnTo) {
+      this.returnClosed(this.state.token, this.returnTo);
+      return;
+    }
+    if (this.closedAddress()) {
+      // A token with no try at this address yet: the browser may have signed
+      // in before it had a cookie. Otherwise the door, saying what is wrong.
+      if (this.state.token && !readClosedTried(this.address())) {
+        this.reloadClosed(this.state.token);
+        return;
+      }
+      this.askStart();
+      return;
+    }
     // A token goes straight to the list, which asks for `/start` itself once
     // the list is back; otherwise this is the door.
     if (this.state.token) {
@@ -1882,6 +1977,10 @@ export default class HammerolaEntry extends React.Component {
       }
       return undefined;
     }
+    if (this.closedAddress()) {
+      writeToken(session.token);
+      return this.reloadClosed(session.token);
+    }
     return this.open(session.token);
   }
 
@@ -1913,6 +2012,10 @@ export default class HammerolaEntry extends React.Component {
   }
 
   signOut() {
+    // The hub forgets the sign-in; the browser forgets it whether that call
+    // gets through or not.
+    logout(this.state.token).catch((error) => console.warn('logout', error));
+    clearSessionCookie();
     clearToken();
     this.setState({ token: null, projects: null, refused: '', setPassword: false });
     // Back at the door, which needs the block if the hub is empty.
@@ -1928,6 +2031,10 @@ export default class HammerolaEntry extends React.Component {
         <HammerolaLogin
           busy={s.busy}
           error={s.refused}
+          notice={this.closedAddress() ? CLOSED_ADDRESS : ''}
+          // On `/` a return address left by an abandoned Google sign-in is
+          // forgotten, or this sign-in would land on that page.
+          onGoogle={() => { if (this.closedAddress()) rememberReturnAddress(this.address()); else takeReturnAddress(); }}
           start={s.start}
           setPassword={s.setPassword}
           initialLogin={this.link ? this.link.login : ''}

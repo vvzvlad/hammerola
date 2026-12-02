@@ -529,6 +529,21 @@ describe('the Share window', () => {
     expect(v.shareLink).toBe(`${location.origin}/project/proj1/${REV}/`)
   })
 
+  it('says under the link that guest view is off, and only when builds.json says so', () => {
+    const line = 'Guest view is off: without an account this link shows “not found”. Turn it on in Access.'
+    const state = (guest) => {
+      const c = opened('latest')
+      c.state.builds = { ...c.state.builds, ...(guest === undefined ? {} : { guest }) }
+      return c
+    }
+    expect(state(false).computed().shareGuestHint).toBe(line)
+    expect(texts(state(false).render())).toContain(line)
+    for (const guest of [true, undefined]) {
+      expect(state(guest).computed().shareGuestHint).toBe('')
+      expect(texts(state(guest).render())).not.toContain(line)
+    }
+  })
+
   it('gives latest the moving address, not the revision behind it', () => {
     const v = opened('latest').computed()
     expect(v.shareHead).toBe('Share latest')

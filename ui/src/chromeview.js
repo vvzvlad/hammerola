@@ -22,7 +22,7 @@ import { railView } from './comments.jsx';
 import { COMMENTABLE, docUrl } from './DocumentView.jsx';
 import { PAGE, buildPath, mb, shortId } from './hub.js';
 import { primitivesOn } from './features.js';
-import { READ_ONLY } from './access.js';
+import { GUEST_OFF_HINT, READ_ONLY } from './access.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { BLANK_BOX, ELLIPSIS, INK, ON_ACCENT, btn, menuRow, tab } from './panelstyle.js';
 import { writeHoverHighlight, writePerspective, writeRetina, writeStudio } from './store.js';
@@ -195,6 +195,10 @@ export function chromeView(s, props, deps) {
     shareCameraMark: shareCamera ? '✓' : '',
     toggleShareCamera: () => setState({ share: { ...share, camera: !share.camera } }),
     shareLink,
+    // Under the link while the project's guest view is off (`guest` on
+    // builds.json): a person with no account gets "not found" from it, a key of
+    // files or not (the key opens the files, not the page).
+    shareGuestHint: share && s.builds && s.builds.guest === false ? GUEST_OFF_HINT : '',
     // `writeText` refuses through its promise (no focus, no permission), and
     // `navigator.clipboard` is missing altogether outside https — both have to
     // end in the failure toast rather than in "copied".

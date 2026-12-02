@@ -321,10 +321,11 @@ overlapping, and on the mesh also within that tolerance; a part placed several
 times gives its nearest pair, named.
 
 **A size comes back three ways**: the footer, `metrics.json` and the log.
-`curl <hub>/project/<pid>/dev/metrics.json` gives `bbox_mm` for every PRINTABLE
-right after a `build`; hardware and mocks are measured nowhere. A hub behind a
-password proxy refuses a bare `curl`; the log's per-part line gives the same
-sizes. The log prints
+`curl -H "X-Hammerola-Token: <token>" <hub>/project/<pid>/dev/metrics.json` gives
+`bbox_mm` for every PRINTABLE right after a `build`; hardware and mocks are
+measured nowhere. Without the header a project whose guest view is off answers
+404, as if there were no such project. A hub behind a password proxy refuses a
+bare `curl`; the log's per-part line gives the same sizes. The log prints
 `<part>: … cm3, …x…x… mm, first layer … mm2, overhang … mm2` per part, the
 assembly's line, and, after an earlier `dev` build, a `metrics vs dev:` block of
 what moved. So a `print()` is for what the build does NOT measure — a

@@ -8,7 +8,9 @@
     sign-in, `sign_in_google`);
   * `sessions`: the sha256 of each browser sign-in's token;
   * `members`: `read` or `write` on one project. The hub's admin is not written
-    here; the admin may do everything (`HUB_ADMIN`, `ensure_admin`).
+    here; the admin may do everything (`HUB_ADMIN`, `ensure_admin`);
+  * `guests`: a row per project whose guest view is on, a page anyone with a
+    link may open without an account. No row, no guest view.
 
 One connection per operation: `sqlite3` connections work in the thread that
 made them, and the server answers every connection in a thread of its own.
@@ -81,6 +83,9 @@ CREATE TABLE IF NOT EXISTS members (
     login TEXT NOT NULL REFERENCES accounts(login) ON DELETE CASCADE,
     role  TEXT NOT NULL CHECK (role IN ('read', 'write')),
     PRIMARY KEY (pid, login)
+);
+CREATE TABLE IF NOT EXISTS guests (
+    pid TEXT PRIMARY KEY   -- a row: guest view is on for this project
 );
 """
 
@@ -214,11 +219,23 @@ class AccountStore:
                 (presented,)).fetchone()
             if row is not None:
                 return row[0], None
-            digest = _session_hash(presented)
+        return self.identify_session(presented)
+
+    def identify_session(self, presented: str):
+        """`(login, session hash)` of a browser sign-in, `(None, None)` when
+        `presented` is not one: what a cookie may carry, a personal token not."""
+        digest = _session_hash(presented)
+        with self._connect() as connection:
             row = connection.execute(
                 "SELECT login FROM sessions WHERE hash = ?",
                 (digest,)).fetchone()
         return (row[0], digest) if row is not None else (None, None)
+
+    def end_session(self, digest: str) -> None:
+        """Forget one browser sign-in, by its hash."""
+        with self._transaction() as connection:
+            connection.execute("DELETE FROM sessions WHERE hash = ?",
+                               (digest,))
 
     def login_of_token(self, token: str) -> str | None:
         """The account a personal token belongs to; a session does not count
@@ -483,6 +500,23 @@ class AccountStore:
     def remove_project(self, pid: str) -> None:
         with self._transaction() as connection:
             connection.execute("DELETE FROM members WHERE pid = ?", (pid,))
+            connection.execute("DELETE FROM guests WHERE pid = ?", (pid,))
+
+    # -- guest view ------------------------------------------------
+    def guest_view(self, pid: str) -> bool:
+        """Is guest view on for `pid`?"""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM guests WHERE pid = ?", (pid,)).fetchone()
+        return row is not None
+
+    def set_guest_view(self, pid: str, on: bool) -> None:
+        with self._transaction() as connection:
+            if on:
+                connection.execute(
+                    "INSERT OR IGNORE INTO guests (pid) VALUES (?)", (pid,))
+            else:
+                connection.execute("DELETE FROM guests WHERE pid = ?", (pid,))
 
 
 def announce_one_time_password(login: str, password: str, stream) -> None:

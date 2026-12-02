@@ -105,12 +105,15 @@
   `builds.json` and the card are the ordinary path
 - `src/accounts.py` — the accounts (issue #162): `AccountStore` over
   `data/accounts.db` (sqlite, one connection per operation; tables `accounts`,
-  `sessions`, `members`), the password hash, the personal token, the sessions, the
-  roles on projects, `ensure_admin` for the account `HUB_ADMIN` names, and
+  `sessions`, `members`, `guests`), the password hash, the personal token, the
+  sessions, the roles on projects, which projects have guest view on (issue #165),
+  `ensure_admin` for the account `HUB_ADMIN` names, and
   `hub_secret` — `data/hub-secret`, the secret the files' keys are derived from
   (`files_key` in `src/app.py`). A file it cannot read stops the start
   (`AccountsUnreadable`). Tested in `tests/test_accounts.py`; the HTTP side — the
-  role matrix, git, login, keys — in `tests/test_access.py`
+  role matrix, git, login, keys — in `tests/test_access.py`; guest view and the
+  `hammerola_session` cookie in `tests/test_guest_view.py`, whose hubs ship with
+  guest view off (`closed_hub`), unlike `hub`, where it is on for every project
 - `src/googleauth.py` — Sign in with Google (issue #164): the endpoints as constants,
   the sign-in cookie, the code-for-ID-token exchange over `urllib.request`, the
   claim checks. The routes `/auth/google` and `/auth/google/callback` are in
@@ -381,8 +384,9 @@
   `data/compare/<pid>/<a>/<b>/<view>/` is the one subtree that is neither a
   build nor a job: the cached scene of a revision comparison (step 8, issue
   #10). It sits OUTSIDE the build directories deliberately — a build directory
-  opens its JSON and pictures to anybody with the link (the STEP, STL and 3MF
-  to the token or a key in the link) and carries a year-long `immutable`,
+  opens its JSON and pictures to anybody with the link while the project's
+  guest view is on, and to an account with a role otherwise (the STEP, STL and
+  3MF to the token or a key in the link) and carries a year-long `immutable`,
   while a comparison is served behind the token and only earns that year when
   both ends of the pair are commits. The path is nested rather than one
   joined name because `SAFE_ID` allows `_`: `<a>__<b>` would let the pair

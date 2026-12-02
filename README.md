@@ -90,16 +90,22 @@ its neighbour. A build that fails any of it is thrown away whole — `latest` an
 `dev` do not move — and what comes back is a failure code and the build's own
 log.
 
-**The model is public, the files go with a link that includes them, and the
-code is not.** A build's page and the geometry it is drawn from are anonymous:
-being given the link is what lets you look at the part. Its STEP/STL/3MF leave
+**The model is public when the project's guest view is on, the files go with a
+link that includes them, and the code is not.** Guest view is a switch in the
+project's Access window, off for every project until somebody with write access
+(or the hub's admin) turns it on: while it is off, a link to the project opens
+only for an account with a role on it, and anybody else is told "not found", as
+for a project that is not there. With it on, a build's page and the geometry it
+is drawn from are anonymous: being given the link is what lets you look at the
+part. Its STEP/STL/3MF leave
 only with a token of an account on the project or with a link the owner's Share window made with the
-files included. Documents are the exception, on purpose: every file a project
-lists as one opens to the link alone, whatever its extension, because that link
-is how a revision goes to a workshop or a fab as the complete set — so whoever
-has it can download a listed KiCad design whole and edit it. The repository a
-revision was built from is on the hub too, but behind the secret, and so is the
-list of what exists on the hub at all.
+files included, guest view or not. Documents are the exception, on purpose: wherever the
+page opens, every file a project lists as one opens with it, whatever its
+extension, because that link is how a revision goes to a workshop or a fab as
+the complete set — so whoever has it can download a listed KiCad design whole
+and edit it. The repository a revision was built from is on the hub too, but
+behind an account with a role on the project, and the list of what exists on
+the hub shows each account only the projects it has a role on (the admin all).
 
 ![The same revision as it goes on the bed: the plate's row hands out its 3MF, the part's menu its STEP, STL and 3MF](docs/images/print-view.png)
 

@@ -48,8 +48,10 @@ def account(hub, login, roles=None):
 
 
 @pytest.fixture
-def world(hub):
-    """Two projects; `alice` reads and `bob` writes proj1; `carol` has no role."""
+def world(closed_hub):
+    """Two projects, guest view off; `alice` reads and `bob` writes proj1;
+    `carol` has no role."""
+    hub = closed_hub
     hub.publish("proj1", "aaa111", good_build(
         "a", extra_files={"scene.obj": b"o y\n"}))
     hub.publish("proj1", "abc123", good_build(extra_files={"scene.obj": b"o x\n"}))
@@ -256,15 +258,15 @@ def test_the_keys_of_the_files_come_in_two_kinds(world):
     assert hub.get(f"{page}?files={shared}").status_code == 200
     # ...and no other address.
     assert hub.get(f"/project/proj1/latest/scene.obj?files={shared}"
-                   ).status_code == 403
+                   ).status_code == 404
     # Taking the role away closes the reader's links, `latest` among them.
     mine = reader["files_keys"]
     call(hub, "DELETE", "/api/v1/projects/proj1/members/alice", TOKEN)
     for address, name in (("abc123", "abc123"), ("latest", "latest")):
         assert hub.get(f"/project/proj1/{address}/scene.obj?files={mine[name]}"
-                       ).status_code == 403
+                       ).status_code == 404
     assert hub.get(f"{page}", headers={HEADER: world.alice.token}
-                   ).status_code == 403
+                   ).status_code == 404
 
 
 def test_the_secret_of_the_keys_outlives_a_restart_and_dies_with_its_file(
@@ -282,7 +284,7 @@ def test_the_secret_of_the_keys_outlives_a_restart_and_dies_with_its_file(
     (data / "hub-secret").unlink()
     third = start_hub(data)
     try:
-        assert third.get(path).status_code == 403
+        assert third.get(path).status_code == 404
     finally:
         stop_hub(third)
 

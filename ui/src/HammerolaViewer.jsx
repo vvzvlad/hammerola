@@ -3427,9 +3427,10 @@ export default class HammerolaViewer extends React.Component {
       mode: 'single',
       hidden: s.hidden, ghost: s.ghost, selected: this.selectedPaths(),
       // NULL ON A BUILD PAGE, and that is a decision rather than an omission: a
-      // build's view files are public, and handing the element the secret that
-      // publishes for a fetch that does not need one would make every view
-      // switch carry it for nothing.
+      // build's view files load without the header (guest view on, or the
+      // sign-in cookie that same-origin fetches carry), and handing the element
+      // the secret that publishes for a fetch that does not need one would make
+      // every view switch carry it for nothing.
       token: null,
     };
     if (held) {
@@ -6461,6 +6462,9 @@ export default class HammerolaViewer extends React.Component {
               <div style={css(`padding:8px 10px;border-radius:6px;${SUNKEN};font:400 11.5px/1.5 ${MONO};color:var(--text);overflow-wrap:anywhere;user-select:all`)}>
                 {v.shareLink}
               </div>
+              {v.shareGuestHint && (
+                <div style={css(`font:400 11px/1.5 ${SANS};color:var(--text-muted)`)}>{v.shareGuestHint}</div>
+              )}
               <div style={css('display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:2px')}>
                 <div onClick={v.closeShare}
                      style={css(DIALOG_BTN

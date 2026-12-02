@@ -13,9 +13,10 @@ asking — `DELETE /api/v1/proposals/<pid>`, or removing the project it belongs
 to (SPEC 5.3). A proposal is a working document, so saving replaces it.
 
 Outside the build directory for the comment queue's reasons (SPEC 7A.3): build
-directories open their JSON and pictures to anybody with the address and are
-cached `immutable`, while this is read and written
-under a role on the project; and a proposal is about the project, edited across rebuilds.
+directories open their JSON and pictures to anybody with the address while guest
+view is on, and are cached `immutable`, while this is read and written under a
+role on the project; and a proposal is about the project, edited across
+rebuilds.
 The `published` stamp notes which build the moves were measured on.
 
 The document (`{version, units, nodes}`, as `ui/src/proposal.js` builds it) is

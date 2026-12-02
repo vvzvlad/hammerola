@@ -48,13 +48,16 @@ browser fetches):
                                           `files_keys` is added by the hub as
                                           it answers: the key that opens each
                                           build's files in a link.
-    GET  /project/<pid>/variants.json     PUBLIC. `{default, variants:
+    GET  /project/<pid>/variants.json     Open while the project's guest view
+                                          is on, else a role. `{default, variants:
                                           [{name, label}]}`: the project's
                                           variants, the default first.
-    GET  /project/<pid>/<name>/meta.json  PUBLIC. One build's own record;
+    GET  /project/<pid>/<name>/meta.json  Open while guest view is on, else
+                                          a role. One build's own record;
                                           `<name>` is `dev`, `latest` or a
                                           revision.
-    GET  /project/<pid>/<name>/<file>     Any file the build ships. PUBLIC for
+    GET  /project/<pid>/<name>/<file>     Any file the build ships. Open (guest
+                                          view on, else a role) for
                                           the `.json` and `.png` ones —
                                           metrics.json and the pictures;
                                           Token for the rest — the STL, STEP
@@ -686,7 +689,8 @@ class Hub:
                    variant: str = DEFAULT_VARIANT):
         """One file out of a published build, or None when it is not there.
 
-        The same URL the viewer fetches. The JSON and PNG files are public; the
+        The same URL the viewer fetches. The JSON and PNG files are open to
+        whoever may look at the build (a role, or guest view on); the
         STEP, STL and 3MF are behind the token, which `_call` sends with every
         request. None for a 404, because "this revision ships no such file"
         (e.g. an old build without metrics.json) is an answer callers act on.

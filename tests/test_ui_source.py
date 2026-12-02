@@ -791,22 +791,26 @@ def test_nothing_writes_markup():
 
 # -- browser storage ---------------------------------------------------------
 
-def test_localstorage_is_touched_in_one_place_only():
+@pytest.mark.parametrize("storage", ["localStorage", "sessionStorage"])
+def test_localstorage_is_touched_in_one_place_only(storage):
     """One module, so there is one place to audit for the try/catch below.
 
     One place per side: the viewport keeps its pointing-device answer in
     `viewport/wheel.js` with its own guard and is exempt. The theme is a cookie
     in store.js because the server needs it before the page is sent (see the
-    two tests below).
+    two tests below). `sessionStorage` throws the same way and lives there too.
     """
     users = [p.name for p in INTERFACE_FILES
-             if "localStorage" in strip_comments(read(p))]
+             if storage in strip_comments(read(p))]
     assert users == ["store.js"], (
-        f"localStorage is reached from {users} — it belongs in store.js")
+        f"{storage} is reached from {users} — it belongs in store.js")
 
 
 def test_the_cookie_is_touched_in_one_place_only():
-    """The theme is the one thing kept in a cookie, and one module writes it.
+    """Two cookies are the page's concern, and one module touches both.
+
+    The theme is written there (the server needs it before the page is sent);
+    the hub's sign-in cookie is only erased there, at sign-out.
 
     Stricter than the localStorage rule: a cookie is sent to the hub on every
     request, and the server reads it by a name that must match `src/render.py`.
@@ -1129,18 +1133,19 @@ def test_the_accents_line_roles_are_never_spent_as_a_fill():
     assert used, "no --accent-line anywhere — this check sweeps nothing"
 
 
-def test_every_localstorage_access_is_guarded():
+@pytest.mark.parametrize("storage", ["localStorage", "sessionStorage"])
+def test_every_localstorage_access_is_guarded(storage):
     """A private window throws on the property itself, not on the call, so an
     unguarded read during render takes the interface down."""
     for path in INTERFACE_FILES + ADAPTER_FILES:
         lines = strip_comments(read(path)).splitlines()
         for number, line in enumerate(lines):
-            if "localStorage" not in line:
+            if storage not in line:
                 continue
             # A `try {` within the few lines above, visible from the access.
             window = lines[max(0, number - 6):number]
             assert any("try {" in earlier for earlier in window), (
-                f"{path.name}:{number + 1} touches localStorage outside a try")
+                f"{path.name}:{number + 1} touches {storage} outside a try")
 
 
 # -- the arrangement of the project list -------------------------------------

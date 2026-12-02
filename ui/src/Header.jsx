@@ -17,14 +17,14 @@ import { brandName } from './brand.js';
 import { filesOn } from './features.js';
 import { COMMENT_ICON, commentsButton } from './comments.jsx';
 import { headMenu, headRow } from './headmenu.jsx';
-import { PAGE, isPointerPage, loadVariants, pageVariant } from './hub.js';
+import { PAGE, isPointerPage, loadVariants, logout, pageVariant } from './hub.js';
 import {
   ACCENT_BTN, HEADER_BAR, HEADER_RULE, LOCKED, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover,
 } from './panelstyle.js';
 import { Pencil, RENAME_HOST } from './rename.jsx';
 import { revisionView } from './revisionview.js';
 import { revisionHead, revisionPicker, revisionRow } from './revisions.jsx';
-import { clearToken, writeToken } from './store.js';
+import { clearSessionCookie, clearToken, writeToken } from './store.js';
 import { css, Mark, MONO, NARROW, SANS } from './style.jsx';
 import { VariantSwitch, variantChoices } from './variants.jsx';
 
@@ -156,8 +156,8 @@ export function headerView(s, p, act) {
     controlsStyle: narrow ? 'display:contents'
       : 'display:flex;align-items:center;gap:12px;margin-left:auto;flex:none',
 
-    // The variants beside the title (variants.jsx), for every reader: the list
-    // needs no token. Null, and nothing drawn, on a project of one variant.
+    // The variants beside the title (variants.jsx), for every reader the page
+    // opens for: the list needs no token. Null, and nothing drawn, on a project of one variant.
     variantChoices: variantChoices(s.variants, PAGE.pid, variant),
     variantRename: askRename && ((row) => askRename({ kind: 'variant', variant: row.key, name: row.label })),
     variantsOpen: !!s.variantsOpen,
@@ -244,6 +244,10 @@ export function headerView(s, p, act) {
     // The revision list's card goes with the token, and so does Files: without
     // one the revision's button is a label and Files is not drawn.
     tokenClear: stop(() => {
+      // The hub forgets the sign-in when the token was one; the browser forgets
+      // it and the cookie whether that call gets through or not.
+      logout(token).catch((error) => console.warn('logout', error));
+      clearSessionCookie();
       clearToken();
       setState({ tokenPop: false, tokenDraft: '', revOpen: false });
       onToken(null);
@@ -316,7 +320,8 @@ export default class Header extends React.Component {
     // window too and puts its selection out on an Escape nobody took
     // (KicadView.jsx).
     window.addEventListener('keydown', this.onKey, true);
-    // The switcher's list, with no token: every reader switches variants.
+    // The switcher's list, with no token: every reader the page opens for
+    // switches variants.
     loadVariants(PAGE.pid).then((variants) => {
       if (!this.gone) this.setState({ variants });
     });
@@ -416,6 +421,10 @@ export default class Header extends React.Component {
                 </div>
                 {v.viewer ? (
                   <>
+                    <div style={css(`font:400 11.5px/1.6 ${SANS};color:var(--text-soft);margin-bottom:9px`)}>
+                      <a href="/" style={css('color:var(--accent-text)')}>Sign in on the hub&apos;s main page</a>
+                      {' '}to open closed projects by a link; a pasted token does not.
+                    </div>
                     <input type="password" value={v.tokenDraft} onChange={v.tokenType}
                            placeholder="paste the token"
                            style={css(`width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;outline:none;padding:8px 10px;font:400 12px ${MONO};background:var(--card-bg)`)} />

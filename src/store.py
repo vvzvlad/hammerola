@@ -70,8 +70,8 @@ A build published before git is a commit of `main` carrying the trailer
 its `.build.log` like any other build's.
 
 `compare/` is outside the build directories (SPEC 8A.3) for rights — a build
-directory opens its JSON and pictures to anybody with its address and the rest
-to a role or a key, a comparison is behind a role — and for caching: a
+directory opens its JSON and pictures to anybody with its address while guest view
+is on (else to a role) and the rest to a role or a key, a comparison is behind a role — and for caching: a
 build URL carries a year of `immutable`, while a comparison whose end is a
 pointer moves with the pointer. It is a cache written like a build (a staging
 directory beside the entry, then one rename); recomputing costs about as much

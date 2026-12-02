@@ -48,8 +48,9 @@ view's id, `d=` a document's id — its path with `/` as `__`). Write the bare
 query: a full address works the same only on the very page it was copied from,
 and on another revision it opens that one in a new tab. A picture markdown shows must be a file of
 the build, because an image from another site is not loaded (the page allows
-`img-src 'self' data: blob:`). HTML and SVG run as written; every document opens to
-the link without a key, whatever its extension — that is how a revision is sent to
+`img-src 'self' data: blob:`). HTML and SVG run as written; every document opens
+without a key to whoever may open the build (an account with a role, or anybody while
+the project's guest view is on), whatever its extension — that is how a revision is sent to
 a workshop as the complete set. Whatever document is open, Download and Copy link
 for its file stand at the bottom left of the page.
 A path that is not a file, is listed twice or would
