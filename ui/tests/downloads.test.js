@@ -153,8 +153,9 @@ const TREE_WITH_A_RESERVED_NAME = {
  * where a key comes from; `builds: null` is a page that has no picker.
  */
 function component({ node, parts = PARTS, token = null, expanded = {},
-                     tree = TREE, viewFiles = {}, builds, linkKey } = {}) {
+                     tree = TREE, viewFiles = {}, builds, linkKey, readOnly = false } = {}) {
   return makeComponent(HammerolaViewer, {
+    props: { readOnly },
     ...(linkKey ? { _linkKey: linkKey } : {}),
     state: {
       ...(builds === undefined ? {} : { builds }),
@@ -586,5 +587,20 @@ describe('the part menu opened from the scene', () => {
       .toEqual({ id: '/model/plate', ...clamped })
     expect(fromTree('/model/plate', far).state.menu)
       .toEqual({ id: '/model/plate', ...clamped })
+  })
+})
+
+describe('the Move row for a read account', () => {
+  const move = (readOnly) => menuOn({ node: '/model/plate', token: 'sekrit', readOnly }).find((m) => m.label === 'Move')
+
+  it('stays in the menu, grey with the reason, and arms nothing', () => {
+    const row = move(true)
+    expect(row.hint).toBe('Read-only access')
+    expect(row.onClick).toBeUndefined()
+    expect(row.style).toContain('not-allowed')
+  })
+
+  it('is a working row for write', () => {
+    expect(move(false).onClick).toBeTypeOf('function')
   })
 })

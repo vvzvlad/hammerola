@@ -50,7 +50,10 @@
 
 import React from 'react';
 
+import { READ_ONLY, roleWrites } from './access.js';
+import { AccountsWindow } from './accountswindow.jsx';
 import { brandName, branded } from './brand.js';
+import { COPY_LABELS, copyLines } from './copytext.js';
 import { format, navigate, parse, respell, subscribe, unsubscribe } from './address.js';
 import {
   AccountRefused, changePassword, deleteProject, hubOrigin, issuePersonalToken,
@@ -59,7 +62,7 @@ import {
 } from './hub.js';
 import {
   ACCENT_MONO, BADGE_SANS, BODY_MONO, BODY_SANS, CARD, DANGER, DIALOG_BTN,
-  ELLIPSIS, FAINT_MONO, FILL, HEADER_BAR, HEADER_RULE, HIDDEN, META_MONO,
+  ELLIPSIS, FAINT_MONO, FILL, HEADER_BAR, HEADER_RULE, HIDDEN, LOCKED, META_MONO,
   META_MONO_ONE_LINE, NAME_SANS, NOTE_BOX, ON_CARD, PILL, ROW, SEGMENTED, STACK,
   SUNKEN, TAB_OFF, TAB_ON, TITLE, WORDMARK,
 } from './panelstyle.js';
@@ -362,28 +365,6 @@ export function parseLoginLink(hash) {
     }
   });
   return found.login && found.otp ? { login: found.login, otp: found.otp } : null;
-}
-
-/**
- * What the copy button says once it knows, keyed by what happened.
- *
- * `none`: `navigator.clipboard` is absent in an insecure context, such as a hub
- * on plain http on a local network. The button must not claim a copy then.
- */
-const COPY_LABELS = { done: 'Copied', failed: 'Copy failed', none: 'Copy by hand' };
-
-/**
- * The lines into the clipboard, in one piece; resolves to a key of COPY_LABELS
- * for every outcome and never rejects. Shared by both blocks.
- */
-function copyLines(lines) {
-  const clipboard = typeof navigator === 'undefined' ? null : navigator.clipboard;
-  if (!clipboard || typeof clipboard.writeText !== 'function') return Promise.resolve('none');
-  return clipboard.writeText(lines.join('\n')).then(
-    () => 'done',
-    // Rejected: the document was not focused or permission was refused.
-    () => 'failed',
-  );
 }
 
 /**
@@ -1169,16 +1150,19 @@ export class HammerolaProjects extends React.Component {
    */
   remover(pid) {
     if (!this.props.token || !this.props.onDelete) return null;
+    // A `read` account has the control, grey, where it always is.
+    const row = this.props.projects.find((p) => p.pid === pid);
+    const locked = !!row && !!row.role && !roleWrites(row.role);
     return (
       <span
-        title={REMOVE_TITLE}
+        title={locked ? READ_ONLY : REMOVE_TITLE}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          this.askRemove(pid);
+          if (!locked) this.askRemove(pid);
         }}
         style={css('display:flex;align-items:center;flex:none;padding:4px;border-radius:5px;'
-          + 'cursor:pointer;color:var(--text-faint)')}
+          + (locked ? LOCKED : 'cursor:pointer;color:var(--text-faint)'))}
       >
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
           <path d="M2.8 4.2h10.4M6.4 4.2V2.8h3.2v1.4M4.3 4.2l.6 8.4c.03.5.44.8.9.8h4.4c.46 0 .87-.3.9-.8l.6-8.4" />
@@ -1491,6 +1475,8 @@ export class AccountMenu extends React.Component {
   state = {
     open: false,
     me: null,
+    // The admin's Accounts window (accountswindow.jsx).
+    accounts: false,
     // '' (the rows), 'token' or 'password'.
     panel: '',
     // The confirmation of `Issue a new one`.
@@ -1663,6 +1649,7 @@ export class AccountMenu extends React.Component {
             {panel === 'token' && this.drawToken()}
             {this.row('Change password', () => this.show('password'), panel === 'password')}
             {panel === 'password' && this.drawPassword()}
+            {me && me.admin && this.row('Accounts', () => this.setState({ accounts: true, open: false }))}
             {this.row('Sign out', this.props.onSignOut)}
             <div style={css(failed ? `font:400 11px/1.5 ${SANS};color:var(--danger);padding:4px 10px` : HIDDEN)}>
               {failed}
@@ -1671,6 +1658,10 @@ export class AccountMenu extends React.Component {
               {done}
             </div>
           </div>
+        )}
+        {this.state.accounts && (
+          <AccountsWindow token={this.props.token} admin={me && me.login}
+                          onClose={() => this.setState({ accounts: false })} />
         )}
       </div>
     );
@@ -1771,7 +1762,9 @@ export default class HammerolaEntry extends React.Component {
     return loadIndex(token).then(
       (cards) => {
         writeToken(token);
-        const rows = (Array.isArray(cards) ? cards : []).map(projectCard);
+        // `role` is the hub's addition to a card (the account's role on it),
+        // which `projectCard` leaves out: no card of `render.index_card` has it.
+        const rows = (Array.isArray(cards) ? cards : []).map((card) => ({ ...projectCard(card), role: card.role }));
         this.setState({
           projects: rows,
           token,

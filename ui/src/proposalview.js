@@ -13,8 +13,9 @@
  * panels can disagree about whether a comparison is up. The tree icons come
  * from ui/src/panelstyle.js.
  */
+import { READ_ONLY } from './access.js';
 import {
-  INDEX_MONO, SLOT_22, SWATCH, eyeDot, eyeOuter, ghostIcon, skipIcon,
+  FAINT_CLICK, INDEX_MONO, LOCKED, SLOT_22, SWATCH, eyeDot, eyeOuter, ghostIcon, skipIcon,
 } from './panelstyle.js';
 import {
   addNode, bodies, emptyProposal, firstFree, removeNode, updateNode,
@@ -32,7 +33,19 @@ export function proposalView(s, deps) {
     node: nodeAt, nextSeq, set, setState, setVisibility, toggle,
     typeProposal, commitProposal, commitSnapStep, nudgeProposal, setProposal,
     toggleProposalEye, toggleMoveEye, removeProposal,
+    // -- an account with the role `read` looks at the proposal and changes
+    // nothing: everything below that edits the document or the hub's record is
+    // grey, in place, with `READ_ONLY` for the reason. The eyes write nothing to
+    // the hub and keep working.
+    readOnly = false,
   } = deps;
+
+  // The three things a control that writes is drawn with for a reader who may
+  // not: its ink, its tooltip, and — where the caller passes the handler through
+  // `door` — no handler at all.
+  const lock = (style) => (readOnly ? `${style};${LOCKED}` : style);
+  const door = (handler) => (readOnly ? undefined : handler);
+  const hint = (title) => (readOnly ? READ_ONLY : title);
 
   // `|| emptyProposal()`: tests in ui/tests spell the state out by hand and
   // may omit the field.
@@ -90,21 +103,24 @@ export function proposalView(s, deps) {
     value: s.proposalDraft && s.proposalDraft.key === key
       ? s.proposalDraft.text
       : String(value === undefined || value === null ? '' : value),
-    style: fieldStyle(width),
-    onChange: (e) => typeProposal(key, e.target.value),
-    onBlur: (e) => commitProposal(key, e.target.value, commit, unread(e.target)),
+    style: lock(fieldStyle(width)),
+    // A reader may select and copy a number, not type one.
+    readOnly,
+    title: readOnly ? READ_ONLY : undefined,
+    onChange: door((e) => typeProposal(key, e.target.value)),
+    onBlur: door((e) => commitProposal(key, e.target.value, commit, unread(e.target))),
     // Enter commits too: a reader who presses Enter has finished with the field
     // whether or not the focus leaves.
-    onKeyDown: (e) => {
+    onKeyDown: door((e) => {
       if (e.key === 'Enter') commitProposal(key, e.target.value, commit, unread(e.target));
-    },
+    }),
     // The wheel scrolls the column and does not edit the body. Over a focused
     // number input the wheel steps the value (Chrome and Firefox), and the
     // column is scrolled with the cursor still on a field. Blurring is the only
     // mechanism: React registers the root `wheel` listener as passive
     // (react-dom 18.3.1), so `preventDefault` would be ignored. The blur commits
     // any typed text, as any other blur does.
-    onWheel: step ? (e) => e.target.blur() : undefined,
+    onWheel: step && !readOnly ? (e) => e.target.blur() : undefined,
     // A nudge goes through `commitProposal` too, and needs a real `change`
     // listener: React's `onChange` is the DOM `input` event, and the `change`
     // fired after a spinner step is dropped by React's value tracker (measured
@@ -115,7 +131,7 @@ export function proposalView(s, deps) {
     // blur finds no draft (the blur already committed) and does nothing.
     //
     // Through `nudgeProposal`, which handles a held arrow's run of events.
-    ref: step ? (el) => {
+    ref: step && !readOnly ? (el) => {
       if (el) {
         el.onchange = (e) => nudgeProposal(
           key, e.target.value, commit, unread(e.target),
@@ -336,10 +352,11 @@ export function proposalView(s, deps) {
       // Excluded from what is sent, and from nothing else. `!node.skip` is the
       // whole read, so a node without the field is not skipped.
       skipIcon: skipIcon(!!node.skip),
-      skipTitle: node.skip ? 'held back from the text sent to the agent'
-                           : 'leave this out of the text sent to the agent',
-      onSkip: stop(() => setProposal(
-        updateNode(doc, node.id, { skip: !node.skip }))),
+      skipTitle: hint(node.skip ? 'held back from the text sent to the agent'
+                                : 'leave this out of the text sent to the agent'),
+      skipStyle: lock(SLOT_22),
+      onSkip: door(stop(() => setProposal(
+        updateNode(doc, node.id, { skip: !node.skip })))),
       // Faint ink means "this row is not on the model" — a move whose eye is
       // shut as well as a body whose leaves are all hidden.
       nameStyle: 'white-space:nowrap;cursor:pointer;padding-right:4px;font:400 12px ' + MONO
@@ -362,8 +379,9 @@ export function proposalView(s, deps) {
       // Delete: a body is removed; a move's removal sends the part home, offset
       // and turn together — the next push stops claiming the path and
       // `reconcileMoves` puts it back.
-      onRemove: stop(() => setProposal(removeNode(doc, node.id))),
-      removeTitle: isMove ? 'put it back where the build has it' : '',
+      onRemove: door(stop(() => setProposal(removeNode(doc, node.id)))),
+      removeStyle: lock(FAINT_CLICK),
+      removeTitle: hint(isMove ? 'put it back where the build has it' : ''),
       // The right-click menu the body's row would have in the parts tree
       // (Isolate, Hide others, Move), opened on `scene` so `menuItems` builds
       // the same menu as a right-click on the body.
@@ -394,13 +412,14 @@ export function proposalView(s, deps) {
       }, '38%'),
       op: isMove ? '' : node.op,
       role: isMove ? '' : node.role,
-      roleStyle: `padding:2px 7px;border-radius:4px;cursor:pointer;font:600 9.5px ${MONO};letter-spacing:.05em;border:1px solid `
+      roleStyle: lock(`padding:2px 7px;border-radius:4px;cursor:pointer;font:600 9.5px ${MONO};letter-spacing:.05em;border:1px solid `
         + (node.role === 'hole'
           ? 'var(--danger-line);background:var(--danger-bg);color:var(--danger)'
-          : 'var(--line);background:var(--chip-bg);color:var(--text-soft)'),
-      onRole: stop(() => setProposal(updateNode(doc, node.id, {
+          : 'var(--line);background:var(--chip-bg);color:var(--text-soft)')),
+      roleTitle: hint('solid adds material, hole takes it away'),
+      onRole: door(stop(() => setProposal(updateNode(doc, node.id, {
         role: node.role === 'hole' ? 'solid' : 'hole',
-      }))),
+      })))),
       // The same three-by-three fields: a move's `by` is an offset from the
       // build's pose, and `turn°` is the same three degrees a body's `rot°` is.
       // The snap step is last on both, since both are dragged.
@@ -504,23 +523,25 @@ export function proposalView(s, deps) {
       // The master tick: every node held back, or every node let through. It
       // shows filled only when nothing is left to send, so pressing it twice
       // is a round trip.
-      proposalSkipAll: stop(() => setProposal({
+      proposalSkipAll: door(stop(() => setProposal({
         ...doc,
         nodes: doc.nodes.map((node) => ({ ...node, skip: !allSkipped })),
-      })),
+      }))),
+      proposalSkipStyle: lock(SLOT_22),
       proposalSkipIcon: skipIcon(allSkipped),
-      proposalSkipTitle: allSkipped ? 'send all of it again'
-                                    : 'hold all of it back from the agent',
+      proposalSkipTitle: hint(allSkipped ? 'send all of it again'
+                                         : 'hold all of it back from the agent'),
       proposalHeadName: PROPOSAL_BRANCH,
       proposalHeadNameStyle: `white-space:nowrap;padding-right:4px;font:600 12px ${MONO};color:var(--text)`,
       // Deletes the whole thing — the record on the hub and the document on the
       // page; on a hub without ENABLE_PRIMITIVES only the page's moved parts. It
       // asks first where the hub is touched; see `removeProposal`.
-      proposalRemove: stop(() => removeProposal().catch((error) => {
+      proposalRemove: door(stop(() => removeProposal().catch((error) => {
         console.error('proposal', error);
-      })),
-      proposalRemoveTitle: primitivesOn() ? 'delete the whole proposal, here and on the hub'
-                                          : 'clear the moved parts on this page',
+      }))),
+      proposalRemoveStyle: lock(FAINT_CLICK),
+      proposalRemoveTitle: hint(primitivesOn() ? 'delete the whole proposal, here and on the hub'
+                                               : 'clear the moved parts on this page'),
       // How many statements are in it, where a parts-tree group carries its
       // count.
       proposalCount: String(doc.nodes.length),

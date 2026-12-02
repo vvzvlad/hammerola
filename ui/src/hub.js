@@ -248,10 +248,16 @@ export const loadMeta = (fresh, base) =>
  * answers and is never in the file on its volume: address -> the key that
  * opens that build's STEP, STL and 3MF in a link (`latest`, each revision of
  * `builds`, and `dev` while the slot is occupied). Absent when the hub could
- * not read its own file.
+ * not read its own file. `role` is the asker's: `read`, `write` or `admin`.
  */
-export const loadBuilds = (token, variant) =>
-  getJson(`${variantRoot(PAGE.pid, variant)}builds.json`, { headers: tokenHeader(token) });
+export async function loadBuilds(token, variant) {
+  const url = `${variantRoot(PAGE.pid, variant)}builds.json`;
+  const response = await fetch(url, { headers: tokenHeader(token) });
+  // The status rides on the error: the build page tells a 404 (an account with
+  // no role on this project) from every other failure (`accessOf`).
+  if (!response.ok) throw Object.assign(new Error(`${url} -> HTTP ${response.status}`), { status: response.status });
+  return response.json();
+}
 
 /**
  * The project's variants, `{default, variants: [{name, label}]}`, or null.
@@ -344,6 +350,42 @@ export const issuePersonalToken = (token) => accountCall('/api/v1/me/token', tok
 /** `POST /api/v1/me/password`: the other browser sign-ins end with it. */
 export const changePassword = (token, password, newPassword) => accountCall(
   '/api/v1/me/password', token, 'POST', { password, new: newPassword });
+
+// -- accounts and access (the admin's window, the project's Access window) ---
+
+const accountUrl = (login) => `/api/v1/accounts/${encodeURIComponent(login)}`;
+const membersUrl = (pid) => `/api/v1/projects/${encodeURIComponent(pid)}/members`;
+
+/** `GET /api/v1/accounts` (admin): `[{login, one_time, has_token, projects: {pid: role}}]`. */
+export const loadAccounts = (token) => accountCall('/api/v1/accounts', token, 'GET');
+
+/** `POST /api/v1/accounts` (admin): a new account, `{login, password}` with the one-time password. */
+export const createAccount = (token, login) => accountCall('/api/v1/accounts', token, 'POST', { login });
+
+/** `POST /api/v1/accounts/<login>/password` (admin): a new one-time password, `{login, password}`. */
+export const resetAccountPassword = (token, login) => accountCall(`${accountUrl(login)}/password`, token, 'POST', {});
+
+/** `DELETE /api/v1/accounts/<login>` (admin); the hub's own account answers 422. */
+export const deleteAccount = (token, login) => accountCall(accountUrl(login), token, 'DELETE');
+
+/**
+ * The link that carries a one-time password to the person it is for. Read by
+ * `parseLoginLink` on the front page; the fragment is never sent to the hub.
+ * The password is hex, so only the login needs escaping.
+ */
+export const oneTimeLink = (login, password) => (
+  `${window.location.origin}/#login=${encodeURIComponent(login)}&otp=${password}`);
+
+/** `GET /api/v1/projects/<pid>/members` (`write`): `{admin, members: [{login, role}]}`. */
+export const loadMembers = (token, pid) => accountCall(membersUrl(pid), token, 'GET');
+
+/** `POST /api/v1/projects/<pid>/members/<login>`: gives the role, or changes it. */
+export const setMember = (token, pid, login, role) => accountCall(
+  `${membersUrl(pid)}/${encodeURIComponent(login)}`, token, 'POST', { role });
+
+/** `DELETE /api/v1/projects/<pid>/members/<login>`: takes the role away. */
+export const removeMember = (token, pid, login) => accountCall(
+  `${membersUrl(pid)}/${encodeURIComponent(login)}`, token, 'DELETE');
 
 /**
  * A card's link: THE PROJECT, and never one of its pointers.
@@ -619,7 +661,13 @@ const tokenHeader = (token) => (token ? { 'X-Hammerola-Token': token } : {});
  */
 async function guarded(url, init) {
   const response = await fetch(url, { ...init, cache: 'no-store' });
-  if (response.status === 403) throw new Unauthorized(`${url} -> HTTP 403`);
+  if (response.status === 403) {
+    // A refusal by role is the hub's sentence, not a refused token: the reader
+    // is signed in and has nothing to sign in again for.
+    const said = await refusalOf(response, true);
+    if (said === READ_ONLY_ERROR) throw new Error(said);
+    throw new Unauthorized(`${url} -> HTTP 403`);
+  }
   return response;
 }
 
@@ -636,6 +684,23 @@ export const HUB_UNREACHABLE = 'Could not reach the hub';
 /** It answered 403. Unexported: `hubTrouble` is its only reader. */
 const HUB_REFUSED = 'The hub refused the token';
 
+/** The `error` of the hub's 403 for an account whose role on the project is
+ *  `read` (`_require_role` in src/app.py). The one 403 that is not a refused
+ *  token. */
+export const READ_ONLY_ERROR = 'read-only access to this project';
+
+/** The `error` of a reply's body, or '' where it has none. Never throws: a
+ *  proxy's HTML or an empty 502 says nothing. With `keep` the body is read off
+ *  a clone, for a reply somebody else reads after this. */
+async function refusalOf(response, keep = false) {
+  try {
+    const body = await (keep ? response.clone() : response).json();
+    return body && typeof body.error === 'string' ? body.error.trim() : '';
+  } catch (error) {
+    return '';
+  }
+}
+
 /**
  * One request that reports a dead hub instead of throwing at its caller.
  *
@@ -644,15 +709,19 @@ const HUB_REFUSED = 'The hub refused the token';
  * into `headers` — so a caller's `Content-Type` survives and `FormData` goes
  * without one. The header is unconditional; `_require` in `src/app.py`
  * refuses an empty token and a missing header alike.
+ *
+ * A 403 comes back with the hub's own sentence as `response.said`, which
+ * `hubTrouble` reads: the answer for a role and the answer for a token are
+ * both 403.
  */
 export async function askHub(url, token, init) {
   try {
-    return {
-      response: await fetch(url, {
-        ...init,
-        headers: { ...(init && init.headers), 'X-Hammerola-Token': token },
-      }),
-    };
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...(init && init.headers), 'X-Hammerola-Token': token },
+    });
+    if (response.status === 403) response.said = await refusalOf(response, true);
+    return { response };
   } catch (error) {
     return { error };
   }
@@ -665,11 +734,14 @@ export async function askHub(url, token, init) {
  * `ok` is a parameter because a POST that creates something answers 201, and
  * `failed` because the sentence is about what the CALLER was doing — "could not
  * load the comments" and "could not delete the proposal" are not one message.
- * The 403 is the only one the hub itself owns, so it is the only one shared.
+ * The 403 is the only one the hub itself owns, so it is the only one shared:
+ * the hub's sentence where the account has the role `read` (`READ_ONLY_ERROR`),
+ * a refused token otherwise.
  */
 export const hubTrouble = (response, ok, failed) => {
   if (response.status === ok) return null;
-  return response.status === 403 ? HUB_REFUSED : failed;
+  if (response.status !== 403) return failed;
+  return response.said === READ_ONLY_ERROR ? READ_ONLY_ERROR : HUB_REFUSED;
 };
 
 /**
@@ -712,14 +784,7 @@ export async function loadCompareReport(pid, a, b, view, token) {
  * replace the refusal with a parse error.
  */
 async function refusal(url, response) {
-  try {
-    const body = await response.json();
-    const said = body && typeof body.error === 'string' ? body.error.trim() : '';
-    if (said) return said;
-  } catch (error) {
-    // Nothing to add: the status below is what this reply amounts to.
-  }
-  return `${url} -> HTTP ${response.status}`;
+  return (await refusalOf(response)) || `${url} -> HTTP ${response.status}`;
 }
 
 /**

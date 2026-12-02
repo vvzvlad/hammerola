@@ -984,3 +984,31 @@ describe('a comment on a document', () => {
     ])
   })
 })
+
+// -- a read account ------------------------------------------------------------
+
+describe('closing a comment as a read account', () => {
+  const click = { stopPropagation: () => {} }
+  const row = (readOnly, over) => {
+    const c = page({ feed: [record(over)] })
+    c.props.readOnly = readOnly
+    c.resolveComment = vi.fn()
+    return { c, thread: c.computed().threads[0] }
+  }
+
+  it('is greyed in place, with the reason, and asks the hub for nothing', () => {
+    const { c, thread } = row(true)
+    thread.onResolve(click)
+    expect(c.resolveComment).not.toHaveBeenCalled()
+    expect([thread.resolveLocked, thread.resolveTitle]).toEqual([true, 'Read-only access'])
+  })
+
+  it('stays what it was for write, and for a comment already closed', () => {
+    const open = row(false)
+    open.thread.onResolve(click)
+    expect(open.c.resolveComment).toHaveBeenCalledWith('c1')
+    expect(open.thread.resolveLocked).toBe(false)
+    const closed = row(true, { status: 'resolved' })
+    expect(closed.thread.resolveLocked).toBe(false)
+  })
+})

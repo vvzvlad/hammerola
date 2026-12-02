@@ -22,6 +22,7 @@ import { railView } from './comments.jsx';
 import { COMMENTABLE, docUrl } from './DocumentView.jsx';
 import { PAGE, buildPath, mb, shortId } from './hub.js';
 import { primitivesOn } from './features.js';
+import { READ_ONLY } from './access.js';
 import { BOM_TYPE } from './kicadbom.js';
 import { BLANK_BOX, ELLIPSIS, INK, ON_ACCENT, btn, menuRow, tab } from './panelstyle.js';
 import { writeHoverHighlight, writePerspective, writeRetina, writeStudio } from './store.js';
@@ -46,6 +47,9 @@ export function chromeView(s, props, deps) {
     set, setState, toast, toolsOff, shutHeader, onRename,
     fitView, saveFrame, showView, cameraParam, pushChoice, openAr, openXr,
   } = deps;
+  // An account that may not write (`accessOf` in access.js): the controls that
+  // do stay where they are, grey, and say why.
+  const readOnly = !!props.readOnly;
 
   // The tool really in force, which is not always `s.tool`: opening a
   // comparison does not disarm one (the three handlers guard themselves via
@@ -373,8 +377,9 @@ export function chromeView(s, props, deps) {
     // flips as well, lit while it is on (`docInsets`).
     tInsets: docInsets ? docInsets.toggle : undefined,
     insetsBtnStyle: btn(!!docInsets && docInsets.on, false, !docInsets),
-    tComment: setTool('comment'),
-    commentBtnStyle: btn(s.tool === 'comment', viewer, toolsOff() || (!!docOpen && !docCommentable)),
+    tComment: readOnly ? undefined : setTool('comment'),
+    commentBtnStyle: btn(s.tool === 'comment', viewer, !readOnly && (toolsOff() || (!!docOpen && !docCommentable)), readOnly),
+    commentTitle: readOnly ? READ_ONLY : 'Comment',
     // Not one of `s.tool`: the two buttons above arm a canvas gesture, this
     // one drops a menu of primitives and arms nothing. The bodies it adds can be
     // dragged with the Move tool (armed from any row menu), since a staged body
@@ -402,11 +407,12 @@ export function chromeView(s, props, deps) {
     // body is staged under is the comparison's, so those rows select by the
     // document's own node id (see `path` in `proposalRows`), and `measAdd`
     // refuses such a value by its shape.
-    tProposal: stop(() => {
+    tProposal: readOnly ? undefined : stop(() => {
       setState({ opsOpen: !s.opsOpen, viewsOpen: false, settingsOpen: false, menu: null });
       shutHeader();
     }),
-    proposalBtnStyle: btn(s.opsOpen, viewer || !primitivesOn(), !!docOpen),
+    proposalBtnStyle: btn(s.opsOpen, viewer || !primitivesOn(), !readOnly && !!docOpen, readOnly),
+    proposalTitle: readOnly ? READ_ONLY : 'Add primitive',
     // The card, drawn like the view switcher's: upwards from the button, no
     // `z-index` (the toolbar is its own stacking context), and no sheet on a
     // narrow window (`showTools` hides the button there, and a `fixed` child of

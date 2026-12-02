@@ -1190,3 +1190,26 @@ describe('comments on the page of a build with no model', () => {
     expect(texts(headerOn(shell).render())).not.toContain('up to date')
   })
 })
+
+describe('the document bar for a read account', () => {
+  const bar = (readOnly) => docBar({
+    meta: META, doc: META.documents[2], onPick: () => {}, onComment: vi.fn(), tool: null, readOnly,
+  })
+
+  it('keeps Comment where it is, grey with the reason, and arms nothing', () => {
+    const grey = bar(true)
+    expect(grey.tComment).toBeUndefined()
+    expect(grey.commentTitle).toBe('Read-only access')
+    // over a PDF, which takes no comment: out of service for write, and for a
+    // reader grey, which keeps the tooltip's pointer events
+    expect(css(grey.commentBtnStyle).display).not.toBe('none')
+    expect(css(grey.commentBtnStyle).pointerEvents).not.toBe('none')
+    expect(css(bar(false).commentBtnStyle).pointerEvents).toBe('none')
+  })
+
+  it('arms Comment for write', () => {
+    const live = bar(false)
+    expect(live.tComment).toBeTypeOf('function')
+    expect(live.commentTitle).toBe('Comment')
+  })
+})

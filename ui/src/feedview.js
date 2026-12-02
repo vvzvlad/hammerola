@@ -5,6 +5,7 @@
  * `openCount`; the header's button that opens the rail wears the count, taken
  * by `openComments` here, so a second tally cannot disagree with the list.
  */
+import { READ_ONLY } from './access.js';
 import { anchorFor, rowsByKey, stamp } from './hub.js';
 import { sheetName } from './kicadpages.js';
 import { ON_ACCENT } from './panelstyle.js';
@@ -40,13 +41,14 @@ export const openComments = (feed) => feed.filter((c) => c.status !== 'resolved'
 /**
  * The rail's rows and the count of open comments. `deps`: the build on screen
  * (`meta`, its `catalogue` of parts), `node` (a tree row by path), `set` (the
- * page's write), `resolveComment`, and where a row opens — `openDoc(id,
+ * page's write), `resolveComment`, `readOnly` (an account that may not close
+ * one), and where a row opens — `openDoc(id,
  * patch)`, the page opening document `id` with `patch`, a step of history
  * unless it is on screen; `openModel(patch)`, the model brought back with
  * `patch`, on the page that has one.
  */
 export function feedView(s, deps) {
-  const { meta, catalogue, stop, node: nodeAt, set, openDoc, openModel, resolveComment } = deps;
+  const { meta, catalogue, stop, node: nodeAt, set, openDoc, openModel, resolveComment, readOnly } = deps;
 
   // -- the project's comment queue, as `loadFeed` fetched it
   //
@@ -140,7 +142,10 @@ export function feedView(s, deps) {
       resolved,
       // A real request — see resolveComment. Closing an item is mostly the
       // agent's move, but the person who raised it can take it back too.
-      onResolve: stop(() => { if (!resolved) resolveComment(record.id); }),
+      onResolve: stop(() => { if (!resolved && !readOnly) resolveComment(record.id); }),
+      // Grey for an account that may not write, in place, with the reason.
+      resolveTitle: readOnly && !resolved ? READ_ONLY : '',
+      resolveLocked: !!readOnly && !resolved,
     };
   });
   const openCount = openComments(s.feed);

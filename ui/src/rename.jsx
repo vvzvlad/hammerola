@@ -15,9 +15,10 @@
 
 import React from 'react';
 
+import { AccessContext, READ_ONLY } from './access.js';
 import { format, fresh, parse } from './address.js';
 import { DEFAULT_VARIANT, buildPath, renameItem } from './hub.js';
-import { CARD, DIALOG_BTN, ON_ACCENT, SUNKEN } from './panelstyle.js';
+import { CARD, DIALOG_BTN, DIALOG_OVERLAY, LOCKED, ON_ACCENT, SUNKEN } from './panelstyle.js';
 import { css, SANS } from './style.jsx';
 
 /** The window's heading, by the kind of thing it renames. */
@@ -77,16 +78,25 @@ export const RENAME_CSS = `@media (hover:hover){.${RENAME_HOST} .${PENCIL_CLASS}
  *  views, or with `lead`, in the left padding of a menu row. It stops its
  *  click, which would otherwise reach the row it stands in, a link among them. */
 export function Pencil({ title, onClick, lead = false }) {
+  // For a `read` account it stays in its place, grey, and says why instead of
+  // opening the window.
   return (
-    <span title={title} className={PENCIL_CLASS} style={css(lead ? PENCIL_LEAD : PENCIL)}
-          onClick={(event) => { event.preventDefault(); event.stopPropagation(); onClick(); }}>
-      ✎
-    </span>
+    <AccessContext.Consumer>
+      {({ readOnly }) => (
+        <span title={readOnly ? READ_ONLY : title} className={PENCIL_CLASS}
+              style={css((lead ? PENCIL_LEAD : PENCIL) + (readOnly ? `;${LOCKED}` : ''))}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!readOnly) onClick();
+              }}>
+          ✎
+        </span>
+      )}
+    </AccessContext.Consumer>
   );
 }
 
-const OVERLAY = 'position:fixed;inset:0;z-index:40;padding:20px;box-sizing:border-box;'
-  + 'display:flex;align-items:center;justify-content:center;background:var(--shadow)';
 const BOX = `width:380px;max-width:100%;box-sizing:border-box;${CARD}`
   + 'box-shadow:0 14px 44px var(--shadow);padding:22px 22px 18px;display:flex;flex-direction:column;gap:10px';
 const FIELD = 'width:100%;box-sizing:border-box;height:36px;padding:0 12px;border-radius:6px;'
@@ -148,7 +158,7 @@ export class RenameWindow extends React.Component {
     const { subject, onClose } = this.props;
     const { saving } = this.state;
     return (
-      <div onPointerDown={this.pressed} onPointerUp={this.released} onClick={this.outside} style={css(OVERLAY)}>
+      <div onPointerDown={this.pressed} onPointerUp={this.released} onClick={this.outside} style={css(DIALOG_OVERLAY)}>
         <div onClick={(event) => event.stopPropagation()} style={css(BOX)}>
           <div style={css(`font:700 15px ${SANS}`)}>{RENAME_HEADS[subject.kind]}</div>
           <input type="text" autoFocus value={this.state.typed} autoComplete="off" spellCheck="false"

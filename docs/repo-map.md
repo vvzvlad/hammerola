@@ -590,6 +590,17 @@
   for viewing: the address the list and every file's bytes come from
   (`sourceUrl`, `baseUrl`, `sourceFileUrl`), the rows with empty folders and
   marks, a file's kind, decoding and language
+- `ui/src/access.js` — what the account's role on a project lets a page do:
+  `accessOf` turns the token, the `role` of `builds.json` and a 404 of it into
+  the token the page is drawn with and `readOnly`; `READ_ONLY` is the words on a
+  control a `read` account may not use; `AccessContext` hands `readOnly` to the
+  rename pencil. `accesswindow.jsx` is the Access window of a project (the
+  header's `Access`: the members, their roles, Add), `accountswindow.jsx` the
+  admin's Accounts window on the front page (the account menu's `Accounts`:
+  New account with its one-time link, Reset password, Delete); `copytext.js` is
+  the clipboard helper the front page's blocks and that window share;
+  `dialog.js` is what the Access and Accounts windows share (the Escape key, the
+  line for a hub that did not answer)
 - `ui/src/changeset.js` — the Files window's change set, pure: one record per
   file however many actions touched it (the fold table of issue #161), the
   tree it leaves (`overlay`), name checks in the hub's words (`pathProblem`),
