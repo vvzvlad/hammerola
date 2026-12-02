@@ -174,8 +174,9 @@ the skill tells the reader and what a test holds the syntax to: a stock
 first onboarding step that fails on the ordinary machine).
 
 `GET /start` is the manifest that names both of those, plus the starter template
-`create` fetches below — and one boolean, `empty`, which is the only thing on
-this service that says anything about the deployment without the token. It is
+`create` fetches below — and two booleans, the only things on this service that
+say anything about the deployment without the token: `google`, whether the hub
+offers Google sign-in, and `empty`. `empty` is
 deliberately never a count, a name or a date, and it fails closed: a project
 directory the hub cannot read answers "not empty", rather than telling somebody
 their hub is empty on the strength of an error. It is what the SIGN-IN PAGE of a

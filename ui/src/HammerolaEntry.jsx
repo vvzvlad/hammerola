@@ -23,7 +23,11 @@
  *                 browser sign-in, which is kept as the build page's token
  *                 (store.js) and is what the list is fetched with. A one-time
  *                 password asks for the new one in the same form, and a link
- *                 `/#login=..&otp=..` fills the form in (`parseLoginLink`).
+ *                 `/#login=..&otp=..` fills the form in (`parseLoginLink`). Where
+ *                 the hub takes Google (`google` in `/start`) a link under the
+ *                 form goes to `/auth/google`; the hub sends the browser back to
+ *                 `/#session=..` or `/#signin=<reason>` (`parseFragment`,
+ *                 `signInMessage`).
  *   onSubmit   -> answered by fetching the list with that token: the list IS what
  *                 the token opens, so there is no separate check call.
  *   account    -> the header's menu (`AccountMenu`): the personal token that
@@ -345,12 +349,11 @@ export function agentBrief({ origin, client }) {
 }
 
 /**
- * What a link `/#login=<login>&otp=<password>` carries, or null. Each value is
- * decoded on its own with `decodeURIComponent`: `URLSearchParams` would turn a
- * `+` of a login into a space. The browser sends no fragment to the hub, so the
- * password is in neither its log nor a proxy's.
+ * The `name=value` pairs of a fragment, each value decoded on its own with
+ * `decodeURIComponent`: `URLSearchParams` would turn a `+` of a login into a
+ * space. A value that is not percent-encoded text is no value.
  */
-export function parseLoginLink(hash) {
+export function parseFragment(hash) {
   const found = {};
   String(hash || '').replace(/^#/, '').split('&').forEach((pair) => {
     const at = pair.indexOf('=');
@@ -361,7 +364,37 @@ export function parseLoginLink(hash) {
       // A value that is not percent-encoded text is no value.
     }
   });
+  return found;
+}
+
+/**
+ * What a link `/#login=<login>&otp=<password>` carries, or null. The browser
+ * sends no fragment to the hub, so the password is in neither its log nor a
+ * proxy's.
+ */
+export function parseLoginLink(hash) {
+  const found = parseFragment(hash);
   return found.login && found.otp ? { login: found.login, otp: found.otp } : null;
+}
+
+/**
+ * The sentence under the form for the reason the hub put in `/#signin=<reason>`
+ * after a Google sign-in that did not end in a session, or '' for a reason this
+ * page does not know. `email` and `error` are the other fields of that fragment.
+ */
+export function signInMessage({ signin, email, error }) {
+  switch (signin) {
+    case 'expired': return 'Sign-in took too long, try again';
+    case 'cancelled': return 'Sign-in was cancelled';
+    case 'google-unreachable': return 'The hub could not reach Google';
+    case 'google-refused':
+      return `Google refused the hub's request (${error || 'unknown'}); check GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET`;
+    case 'refused': return "Google's answer did not check out";
+    case 'no-account': return `No account for ${email || 'that address'} on this hub. Ask its admin.`;
+    case 'other-google-account':
+      return "This account is linked to another Google account. Ask the hub's admin to delete and re-create it.";
+    default: return '';
+  }
 }
 
 /**
@@ -610,6 +643,15 @@ export class HammerolaLogin extends React.Component {
                   + 'opens without it; the list of what is here does not.'}
             </div>
           </div>
+
+          {start && start.google && (
+            <a
+              href="/auth/google"
+              style={css(`margin-top:14px;font:600 12.5px ${SANS};color:var(--accent);text-decoration:none`)}
+            >
+              Sign in with Google
+            </a>
+          )}
 
           {/* The door's only gate: the paths arrive on every hub, so this
               boolean alone keeps the block off a hub that has projects. */}
@@ -1550,9 +1592,10 @@ export class AccountMenu extends React.Component {
     }
     this.setState({ busy: true, failed: '', done: '' });
     return changePassword(this.props.token, current, fresh).then(
-      () => this.setState({
+      () => this.setState((s) => ({
         busy: false, done: 'Password changed.', current: '', fresh: '', repeat: '',
-      }),
+        me: { ...s.me, has_password: true },
+      })),
       (error) => this.setState({ busy: false, failed: menuTrouble(error) }),
     );
   };
@@ -1631,7 +1674,9 @@ export class AccountMenu extends React.Component {
   drawPassword() {
     return (
       <div style={css('display:flex;flex-direction:column;gap:7px;padding:6px 10px 8px')}>
-        {this.input('current', 'Current password')}
+        {/* An account that came in through Google may have none to give. */}
+        {!(this.state.me && this.state.me.has_password === false)
+          && this.input('current', 'Current password')}
         {this.input('fresh', 'New password')}
         {this.input('repeat', 'Repeat')}
         <div onClick={this.save} style={css(PILL + BADGE_SANS + ON_CARD + ';align-self:flex-start')}>
@@ -1706,11 +1751,22 @@ export default class HammerolaEntry extends React.Component {
     this.asking = null;
     // A link with a one-time password: read once and wiped from the address bar
     // and the history, so it cannot be copied from there or revisited.
-    this.link = parseLoginLink(typeof window === 'undefined' ? '' : window.location.hash);
-    if (this.link) {
-      navigate({ ...parse(), hash: '' });
-      this.state.setPassword = true;
+    const hash = typeof window === 'undefined' ? '' : window.location.hash;
+    this.link = parseLoginLink(hash);
+    // What Google's callback left in the address (`/auth/google/callback`): a
+    // session, stored as the token the page signs in with, or the reason it
+    // did not end in one.
+    const back = parseFragment(hash);
+    if (back.session) {
+      writeToken(back.session);
+      this.state.token = back.session;
+    } else if (back.signin) {
+      this.state.refused = signInMessage(back);
     }
+    if (this.link || back.session || back.signin) {
+      navigate({ ...parse(), hash: '' });
+    }
+    if (this.link) this.state.setPassword = true;
   }
 
   componentDidMount() {

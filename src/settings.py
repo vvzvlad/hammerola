@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     # like any other (`src/accounts.py`) that may do everything and is the only
     # one who starts projects and makes accounts. Every start makes the account
     # if it is not there and, while it has no password of its own, prints a
-    # one-time one to stderr. Anybody else comes in with an account the admin
+    # one-time one to stderr — unless it is bound to a Google account on a hub
+    # with Google set up. Anybody else comes in with an account the admin
     # made; MIRROR_CREDENTIALS below is only for going out.
     hub_admin: str = Field(min_length=1)
 
@@ -27,6 +28,32 @@ class Settings(BaseSettings):
         if login is None:
             raise ValueError(f"HUB_ADMIN {value!r} is not a valid login")
         return login
+
+    # The OAuth client of this hub at Google: both set turns on `Sign in with
+    # Google` for the accounts the admin made (`src/googleauth.py`), neither
+    # leaves the hub as it is. One without the other is a mistake in the stack,
+    # not a hub that happens to have no Google. A blank value is "not set", like
+    # KICAD_URL below. The check sits on the second field, so the error names it.
+    google_client_id: str | None = None
+    google_client_secret: str | None = Field(default=None, validate_default=True)
+
+    @field_validator("google_client_id")
+    @classmethod
+    def _blank_google_client_id_is_none(cls, value):
+        return value or None
+
+    @field_validator("google_client_secret")
+    @classmethod
+    def _google_client_pair(cls, value, info):
+        value = value or None
+        if (value is None) != (info.data.get("google_client_id") is None):
+            raise ValueError(
+                "set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither")
+        return value
+
+    @property
+    def google_enabled(self) -> bool:
+        return self.google_client_id is not None
 
     # The KiCad sidecar (kicadsvc/, src/kicadcli.py), e.g. http://kicad:8080 on
     # the stack's internal network: it exports the boards builds place and the

@@ -65,10 +65,16 @@ services:
       # The login of the hub's admin. Replace XXX before deploying. The admin is the one account that
       # starts projects and makes accounts; everybody else gets a role on a project from an
       # account that has `write` there. On every start, until the admin has a password of
-      # their own, the hub prints a one-time password and a sign-in link to its log. The
-      # public pages have no read-side auth; whatever else is private takes an account's
+      # their own, the hub prints a one-time password and a sign-in link to its log (not for an
+      # admin bound to a Google account on a hub with Google set up). The public pages have no read-side auth; whatever else is private takes an account's
       # personal token in `X-Hammerola-Token` (`hammerola login`, and a model repository's CI).
       HUB_ADMIN: XXX
+      # Sign in with Google for accounts the admin has already made: the OAuth client of this hub
+      # (Web application; authorized redirect URI https://<this hub>/auth/google/callback; scopes
+      # `openid` and `email`). Optional, but both or neither: one without the other stops the hub
+      # at start. An account signs in with Google when its login is the address of a Google account.
+      # GOOGLE_CLIENT_ID: XXX.apps.googleusercontent.com
+      # GOOGLE_CLIENT_SECRET: XXX
       # The KiCad sidecar below, by its service name on the `kicad` network. Optional: it
       # exports the boards builds place and the `.glb` documents the hub makes; without it
       # only a model that loads a board, or a listed `.glb` the tree does not hold, fails.

@@ -141,6 +141,11 @@ Routing (SPEC 3, 7.4):
                                               password: a session; a
                                               one-time password comes with
                                               the new one            nothing
+    GET  /auth/google                         to Google's consent page; 404
+                                              on a hub without Google  nothing
+    GET  /auth/google/callback                Google's answer: back to the
+                                              page with a session or a
+                                              reason                   nothing
     GET  /api/v1/me                           who this is, and the
                                               personal token           account
     POST /api/v1/me/password                  change the password      account
@@ -189,10 +194,11 @@ project's variants is the exception the owner chose (SPEC §4): `variants.json`
 is open to anybody holding a link, so a reader without an account switches
 variants as the owner does.
 
-`/start` is the one exception, at the width of a single boolean: it is read
+`/start` is the one exception, at the width of two booleans: it is read
 before login and says whether the hub is empty, so the sign-in page
-(`ui/src/HammerolaEntry.jsx`) can offer first-run instructions. It must never
-grow a number, a name or a date; see `src/onboarding.py`, which also names the
+(`ui/src/HammerolaEntry.jsx`) can offer first-run instructions, and whether it
+takes a Google sign-in, so the page can offer the link. It must never grow a
+number, a name or a date; see `src/onboarding.py`, which also names the
 reader of each manifest field (`tests/test_onboarding.py` pins the set).
 `Store.empty` is the only answer about the deployment given without an account.
 
@@ -232,6 +238,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import stat
@@ -242,16 +249,18 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote
+from urllib.parse import parse_qs, quote, unquote, urlencode
 
 from loguru import logger
 
 from hammerola import buildnames
 # `proposals` as a module: it exports a `validate_payload` of its own, and so
 # does `src.comments`.
-from src import githttp, onboarding, prereceive, proposals, render
-from src.accounts import (ACCOUNTS_FILE, LOGIN_SET_PASSWORD, LOGIN_TOO_SHORT,
-                          ROLE_ADMIN, ROLE_READ, ROLE_WRITE, ROLES,
+from src import (githttp, googleauth, onboarding, prereceive, proposals,
+                 render)
+from src.accounts import (ACCOUNTS_FILE, GOOGLE_NO_ACCOUNT,
+                          GOOGLE_OTHER_ACCOUNT, LOGIN_SET_PASSWORD,
+                          LOGIN_TOO_SHORT, ROLE_ADMIN, ROLE_READ, ROLE_WRITE, ROLES,
                           AccountStore, LoginTaken,
                           announce_one_time_password, hub_secret,
                           normalize_login)
@@ -759,6 +768,12 @@ GET_ROUTES = (
     ((("project",), None),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._serve_project(rest, trailing_slash, with_body, query)),
+    ((("auth", "google"), 2),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._serve_google_start(with_body)),
+    ((("auth", "google", "callback"), 3),
+     lambda handler, rest, query, trailing_slash, with_body:
+         handler._serve_google_callback(query, with_body)),
     ((("api", "v1", "me"), 3),
      lambda handler, rest, query, trailing_slash, with_body:
          handler._serve_me(with_body)),
@@ -862,7 +877,10 @@ class HubHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Access logs at DEBUG: at INFO they would bury the startup line the
         # CI smoke gate greps for, and every 2 MB view fetch is one more line.
-        logger.debug(f"{self.address_string()} {fmt % args}")
+        # The callback's query holds Google's code, which no log may carry.
+        line = re.sub(re.escape(googleauth.CALLBACK_PATH) + r"\?\S*",
+                      googleauth.CALLBACK_PATH + "?(withheld)", fmt % args)
+        logger.debug(f"{self.address_string()} {line}")
 
     def _headers(self, status: int, content_type: str, length: int,
                  cache: str, extra: dict | None = None, own: bool = True):
@@ -1030,7 +1048,9 @@ class HubHandler(BaseHTTPRequestHandler):
             # The manifest reads every file of the skill for its digest, so it
             # can fail the same way: a logged 404.
             try:
-                document = onboarding.manifest(empty=self.server.store.empty())
+                document = onboarding.manifest(
+                    empty=self.server.store.empty(),
+                    google=self.server.settings.google_enabled)
             except OSError as error:
                 logger.error(f"cannot serve /start: {error}. A file of the "
                              f"image's skill cannot be read.")
@@ -1322,9 +1342,10 @@ class HubHandler(BaseHTTPRequestHandler):
                                        key.encode("utf-8")) for key in keys]
         return any(matched)
 
-    def _redirect(self, location: str, with_body: bool):
+    def _redirect(self, location: str, with_body: bool,
+                  extra: dict | None = None):
         self._json(302, {"location": location}, CACHE_NONE,
-                   {"Location": location}, with_body)
+                   {"Location": location, **(extra or {})}, with_body)
 
     def _listed_document(self, build_dir: Path, name: str) -> bool:
         """Does THIS build publish the file at `name` as a document?
@@ -2713,15 +2734,97 @@ class HubHandler(BaseHTTPRequestHandler):
         self._refuse("wrong login or password", login)
         return self._error(403, "wrong login or password")
 
+    # -- signing in with Google (SPEC 7.5, `src/googleauth.py`) -------
+    def _google_redirect_uri(self) -> str:
+        # The Host the request came with: the hub does not know its own public
+        # address (SPEC 7.7), and Google accepts only the registered one.
+        return (f"https://{self.headers.get('Host', '')}"
+                f"{googleauth.CALLBACK_PATH}")
+
+    def _serve_google_start(self, with_body: bool):
+        """GET /auth/google — to Google's consent page, with the `state` and
+        `nonce` of this sign-in in a cookie of this browser. 404 on a hub
+        without Google."""
+        settings = self.server.settings
+        if not settings.google_enabled:
+            return self._error(404, "not found", with_body=with_body)
+        state, nonce = googleauth.new_state_and_nonce()
+        return self._redirect(
+            googleauth.authorization_url(settings.google_client_id,
+                                         self._google_redirect_uri(), state,
+                                         nonce),
+            with_body, {"Set-Cookie": googleauth.set_cookie(state, nonce)})
+
+    def _google_back(self, with_body: bool, reason: str, **fields):
+        """Back to the page with `#signin=<reason>`, the cookie of the sign-in
+        erased: every answer of the callback ends it."""
+        fragment = urlencode({"signin": reason, **fields}, quote_via=quote)
+        return self._redirect(f"/#{fragment}", with_body,
+                              {"Set-Cookie": googleauth.clear_cookie()})
+
+    def _serve_google_callback(self, query: str, with_body: bool):
+        """GET /auth/google/callback?code=…&state=… — Google's answer: the ID
+        token is read, the account found, and the browser sent to
+        `/#session=<token>` or to `/#signin=<reason>`.
+
+        Each refusal is a line in the log with no code, token or secret in it.
+        """
+        settings = self.server.settings
+        if not settings.google_enabled:
+            return self._error(404, "not found", with_body=with_body)
+        asked = {name: values[0] for name, values in parse_qs(query).items()}
+        pair = googleauth.cookie_pair(self.headers.get("Cookie", ""))
+        if pair is None or not googleauth.same_value(
+                pair[0], asked.get("state", "")):
+            self._refuse("google sign-in: no cookie of this browser, or "
+                         "another state")
+            return self._google_back(with_body, googleauth.EXPIRED)
+        if "error" in asked:
+            self._refuse("google sign-in: cancelled at Google "
+                         f"({asked['error']})")
+            return self._google_back(with_body, googleauth.CANCELLED)
+        try:
+            sub, email = googleauth.check_id_token(
+                googleauth.exchange_code(
+                    asked.get("code", ""), settings.google_client_id,
+                    settings.google_client_secret, self._google_redirect_uri()),
+                settings.google_client_id, pair[1])
+        except googleauth.GoogleUnreachable as error:
+            logger.error(f"google token request failed: {error.detail}")
+            return self._google_back(with_body, googleauth.UNREACHABLE)
+        except googleauth.GoogleRefused as error:
+            logger.error(f"google refused the token request: {error.status} "
+                         f"{error.error}")
+            return self._google_back(with_body, googleauth.GOOGLE_REFUSED,
+                                     error=error.error)
+        except googleauth.IdTokenRefused as error:
+            self._refuse(f"google sign-in: id_token failed {error.check}")
+            return self._google_back(with_body, googleauth.REFUSED)
+        token, why = self.server.accounts.sign_in_google(sub, email)
+        if why == GOOGLE_NO_ACCOUNT:
+            self._refuse(f"google sign-in: no account for {email}")
+            return self._google_back(with_body, googleauth.NO_ACCOUNT,
+                                     email=email)
+        if why == GOOGLE_OTHER_ACCOUNT:
+            self._refuse("google sign-in: the account is bound to another "
+                         "Google account", email)
+            return self._google_back(with_body,
+                                     googleauth.OTHER_GOOGLE_ACCOUNT)
+        return self._redirect(f"/#session={token}", with_body,
+                              {"Set-Cookie": googleauth.clear_cookie()})
+
     def _serve_me(self, with_body: bool):
-        """GET /api/v1/me — who this is, and the personal token to show."""
+        """GET /api/v1/me — who this is, the personal token to show, and whether
+        there is a password to ask for when it is changed (an account that only
+        came in through Google has none)."""
         login = self._require(None, NEED_ACCOUNT, with_body)
         if login is None:
             return None
         return self._json(
             200, {"login": login,
                   "admin": login == self.server.settings.hub_admin,
-                  "token": self.server.accounts.token_of(login)},
+                  "token": self.server.accounts.token_of(login),
+                  "has_password": self.server.accounts.has_password(login)},
             CACHE_NONE, with_body=with_body)
 
     def _handle_me(self, rest: list[str]):
@@ -2969,7 +3072,8 @@ def create_server(settings, *, build_runner=None, compare_runner=None,
     # Before anything is started, so a file that cannot be read leaves no
     # threads and no socket behind: the hub does not start (AccountsUnreadable).
     account_store = AccountStore(Path(settings.data_dir) / ACCOUNTS_FILE)
-    one_time = account_store.ensure_admin(settings.hub_admin)
+    one_time = account_store.ensure_admin(settings.hub_admin,
+                                          settings.google_enabled)
     if one_time is not None:
         announce_one_time_password(settings.hub_admin, one_time, sys.stderr)
     # What the keys of a build's files are derived from (`files_key`).
