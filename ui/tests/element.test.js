@@ -84,7 +84,8 @@ vi.mock('../src/viewport/hatch.js', () => ({
 
 // The same one question for the coplanar order: is it reached, on the scene
 // just rendered. What it does with that scene is coplanar.test.js's subject.
-vi.mock('../src/viewport/coplanar.js', () => ({
+vi.mock('../src/viewport/coplanar.js', async (importOriginal) => ({
+  ...(await importOriginal()),
   settleCoplanar: vi.fn(() => new Map()),
 }))
 
@@ -197,9 +198,11 @@ function element(state = {}, viewer = fakeViewer()) {
   }
   // The printer's beds, handed the view's meta.json entry on every render and
   // carried across a scene the library disposes like the arrows, and asked
-  // how deep the canvas looks (`pointAt`) when the camera turns perspective.
+  // how deep the canvas looks (`pointAt`) when the camera turns perspective,
+  // and put behind the deepest coplanar step of each scene (`behind`).
   vp.beds = {
     setBeds: vi.fn(), attach: vi.fn(), detach: vi.fn(), pointAt: vi.fn(() => null),
+    behind: vi.fn(),
   }
   // The intersections panel's volumes and boxes (zones.js), handed `zones` on
   // every pass and carried across a scene like the beds.
@@ -1231,10 +1234,13 @@ describe('show', () => {
     // would land on the outgoing scene's materials and change nothing on screen.
     const { vp, viewer } = rendering()
     viewer.nestedGroup = { groups: {} }
+    settleCoplanar.mockReturnValueOnce(new Map([['/Group/a', 0], ['/Group/b', 2]]))
     await vp.show({ parts: [] }, { view: 'a', token: 0 })
 
     const types = vp.dispatchEvent.mock.calls.map(([event]) => event.type)
     expect(types).toContain(EVENT_MODEL)
+    // The beds go behind the deepest part it pushed back.
+    expect(vp.beds.behind).toHaveBeenLastCalledWith(2)
     expect(settleCoplanar).toHaveBeenCalledTimes(1)
     expect(settleCoplanar.mock.calls[0][0]).toBe(viewer.nestedGroup)
     expect(settleCoplanar.mock.calls[0][1]).toBe(viewer.render.mock.calls[0][0])

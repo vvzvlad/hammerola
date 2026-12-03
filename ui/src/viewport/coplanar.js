@@ -21,8 +21,8 @@
 // units alone fail at oblique views. Twice that is used.
 
 const PLANE = 0; // GeomAbs_Plane, as a shape's `face_types` codes it
-const STEP_FACTOR = 0.1;
-const STEP_UNITS = 32;
+export const STEP_FACTOR = 0.1;
+export const STEP_UNITS = 32;
 // Two faces are in one plane when their unit normals agree to 1e-4 and their
 // distances from the origin to a micron (model units are millimetres).
 const NORMAL_GRID = 1e4;

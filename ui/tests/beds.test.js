@@ -7,11 +7,15 @@
 // on a world unit, with the world origin at the middle of the 800 x 600 canvas:
 // the world point (x, y) is under the pixel (400 + 20x, 300 - 20y).
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import * as THREE from '../../static/_v/three.module.js'
 
 import { createBeds, framedWithBeds } from '../src/viewport/beds.js'
+import { STEP_FACTOR, STEP_UNITS } from '../src/viewport/coplanar.js'
 import { RECT, rendered, stubFrames } from './component.js'
 import { fakeViewer, fakeViewport, orthoCamera, realCamera } from './fakes.js'
 
@@ -52,6 +56,18 @@ function scene(entry) {
   return { beds, group, canvas }
 }
 
+/** The depth push-back every part face carries, read out of the shipped
+ *  library (`_createBaseProps`, viewer/src/rendering/material-factory.ts),
+ *  through the bundle as peeling.test.js reaches it. */
+function partFaceOffset() {
+  const source = readFileSync(resolve(process.cwd(), '../static/_v/three-cad-viewer.esm.js'), 'utf8')
+  const props = source.slice(source.indexOf('_createBaseProps(alpha) {'))
+  const factor = props.match(/polygonOffsetFactor: ([\d.]+)/)
+  const units = props.match(/polygonOffsetUnits: ([\d.]+)/)
+  if (!factor || !units) throw new Error('the bundle no longer declares the face material offsets')
+  return { factor: Number(factor[1]), units: Number(units[1]) }
+}
+
 /** A click at the world point (x, y), as `openMenu` hands it over. */
 const over = (canvas, x, y) => ({ target: canvas, clientX: 400 + 20 * x, clientY: 300 - 20 * y })
 
@@ -68,6 +84,19 @@ describe('the printer\'s beds', () => {
     }
     // Each with its outline.
     expect(group.children.filter((piece) => piece.isLineSegments)).toHaveLength(2)
+  })
+
+  it('lie further back in depth than the deepest part face, so a bottom face seen from below wins over the bed', () => {
+    const { beds, group } = scene(PRINT)
+    const bed = group.children.find((piece) => piece.isMesh).material
+    const faces = partFaceOffset()
+    expect(bed.polygonOffset).toBe(true)
+    // No part pushed back by coplanar.js, then a part two steps behind.
+    for (const level of [0, 2]) {
+      beds.behind(level)
+      expect(bed.polygonOffsetFactor).toBeGreaterThan(faces.factor + STEP_FACTOR * level)
+      expect(bed.polygonOffsetUnits).toBeGreaterThan(faces.units + STEP_UNITS * level)
+    }
   })
 
   it('answer a click with the bed under it, and empty space with none', () => {
