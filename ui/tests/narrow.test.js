@@ -90,6 +90,45 @@ function fakeMatchMedia(matches) {
   return { asked, listeners, change: (now) => listeners.forEach((fn) => fn({ matches: now })) }
 }
 
+/**
+ * A `matchMedia` for a window `width` px wide: each `(max-width: Npx)` query
+ * answers by that width, so the header's several queries (`NARROW` and
+ * `COMPACT`) disagree the way a real window's do. As in a browser, each query
+ * object keeps its own listeners and `resize(w)` fires `change` only on the
+ * objects whose answer it flipped; `listening()` counts the listeners left.
+ */
+function fakeWidth(width) {
+  let now = width
+  const lists = []
+  const answer = (query) => now <= Number(/max-width:\s*(\d+)px/.exec(query)[1])
+  Object.defineProperty(window, 'matchMedia', {
+    value: (query) => {
+      const fns = new Set()
+      const mql = {
+        query, fns, last: answer(query),
+        get matches() { return answer(query) },
+        addEventListener: (type, fn) => { if (type === 'change') fns.add(fn) },
+        removeEventListener: (type, fn) => { if (type === 'change') fns.delete(fn) },
+      }
+      lists.push(mql)
+      return mql
+    },
+    configurable: true,
+    writable: true,
+  })
+  return {
+    listening: () => lists.reduce((n, mql) => n + mql.fns.size, 0),
+    resize: (w) => {
+      now = w
+      lists.forEach((mql) => {
+        const was = mql.last
+        mql.last = answer(mql.query)
+        if (was !== mql.last) mql.fns.forEach((fn) => fn({ matches: mql.last }))
+      })
+    },
+  }
+}
+
 afterEach(() => {
   delete window.matchMedia
   vi.restoreAllMocks()
@@ -319,22 +358,55 @@ describe('which layout the page comes up in', () => {
 // -- the header --------------------------------------------------------------
 
 describe('the header row', () => {
-  it('grows a second line rather than being cut off', () => {
-    // A long title makes the wide row wider than a window just past the
-    // breakpoint, so it has to be able to break its line: the root it sits in is
-    // `overflow:hidden`, and a row that overflows there is silently CUT OFF
-    // rather than scrolled — the comment button simply not on the screen. The
-    // same fix static/_v/site.css already makes on the resolver's copy of it.
-    //
-    // BOTH WIDTHS, because this one is not a branch: a header that only wraps
-    // below the breakpoint would still be clipped at 721px by a long title.
+  it('keeps one row wide, and grows a second line narrow rather than being cut off', () => {
+    // Wide, the title gives way and the row lets go of its parts step by step
+    // (`COMPACT` in Header.jsx), so the row never breaks its line. Narrow, a
+    // long variant beside the title can still push the menu's button off the
+    // row: the root it sits in is `overflow:hidden`, and a row that overflows
+    // there is silently CUT OFF rather than scrolled.
     const wide = css(head().view().headerStyle)
+    expect([wide.height, wide.flexWrap]).toEqual(['50px', undefined])
     const narrow = css(head({ narrow: true }).view().headerStyle)
-    for (const style of [wide, narrow]) {
-      expect(style.height, 'a fixed height cannot grow, so a wrapped row is '
-        + 'drawn over the line below it').toBeUndefined()
-      expect(style.flexWrap).toBe('wrap')
-    }
+    expect(narrow.height, 'a fixed height cannot grow, so a wrapped row is '
+      + 'drawn over the line below it').toBeUndefined()
+    expect(narrow.flexWrap).toBe('wrap')
+  })
+
+  it('takes its step from the window before the first paint, follows it, and lets go of it', () => {
+    // Read in the constructor, or a laptop's first frame is the whole row and
+    // it breaks its line until the first resize.
+    const stepAt = (width) => { fakeWidth(width); return head().state.step }
+    expect([stepAt(1400), stepAt(1200), stepAt(1000)]).toEqual([0, 1, 2])
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Down across both steps at once, then back up across one at a time: a
+    // header watching only one of the two queries is stuck on one of these.
+    const { resize, listening } = fakeWidth(1400)
+    const h = head()
+    h.componentDidMount()
+    resize(1000)
+    expect(h.state.step).toBe(2)
+    resize(1200)
+    expect(h.state.step).toBe(1)
+    resize(1400)
+    expect(h.state.step).toBe(0)
+    h.componentWillUnmount()
+    expect(listening(), 'a query left listening calls setState on a header that is gone').toBe(0)
+  })
+
+  it('draws Files, Access and the token as their icons from step 2, named by tooltips', () => {
+    const at = (step) => headerOn(component(), { state: { step } })
+    const whole = texts(header(at(0)))
+    const icons = texts(header(at(2)))
+    const gone = whole.filter((said) => !icons.includes(said))
+    expect(gone).toEqual(expect.arrayContaining(['Files', 'Access', 'Editing on']))
+    expect(gone.some((said) => /\d\d:\d\d/.test(said)), 'the revision button drops its date').toBe(true)
+    const titles = collect(header(at(2)), (el) => (el.props.onClick ? el.props.title : undefined))
+    expect(titles).toEqual(expect.arrayContaining(['Files', 'Editing on']))
+    // The variant switch is handed its caption flag (its menu is headed VARIANTS).
+    const caption = (h) => collect(h.render(),
+      (el) => (el.props && 'caption' in el.props ? el.props.caption : undefined))
+    expect([caption(at(0)), caption(at(1))]).toEqual([[true], [false]])
   })
 
   it('drops the three things it says twice', () => {

@@ -1,10 +1,10 @@
 // The revision picker, in the header over both pages that show a build
 // (Header.jsx), right after the variants: a button
 // naming the build on screen — a dot, the slot of its address, when it was
-// built — and the card it opens with the variant's pointers and builds
-// (`builds.json`, behind the token). On a narrow window the button is a row of
-// the header's menu (`revisionRow`, headmenu.jsx) and the card a sheet along
-// the bottom edge.
+// built, unless the header is short of room — and the card it opens with the
+// variant's pointers and builds (`builds.json`, behind the token). On a narrow
+// window the button is a row of the header's menu (`revisionRow`,
+// headmenu.jsx) and the card a sheet along the bottom edge.
 //
 // The card's rows are `revisionView` in revisionview.js. On the model's page a
 // row swaps the build in place and carries a tick to compare and a Share icon;
@@ -28,9 +28,10 @@ import { css, SANS } from './style.jsx';
  * The values the button, its row and its card are drawn from: on a window
  * `narrow` or not, for a reader without the token (`viewer`) or with it, the
  * card shown while `open`, `built` the build's `meta.built`, `onToggle(event)`
- * what opens and shuts the card, `dot` the colour of the button's dot.
+ * what opens and shuts the card, `dot` the colour of the button's dot, `dated`
+ * whether the button says the date (the menu's row always does).
  */
-export function revisionHead({ narrow, viewer, open, built, onToggle, dot }) {
+export function revisionHead({ narrow, viewer, open, built, onToggle, dot, dated }) {
   return {
     // The wrapper the card hangs off. Wide, it holds the button and its card,
     // measured from the button. Narrow, the button is a row of the menu and
@@ -54,6 +55,7 @@ export function revisionHead({ narrow, viewer, open, built, onToggle, dot }) {
     // whole already.
     slotTitle: shortId(PAGE.slot) === PAGE.slot ? '' : PAGE.slot,
     slotDate: stamp(built),
+    slotDated: !!dated,
     // WITHOUT A TOKEN THE BUTTON IS A LABEL: builds.json is behind the token,
     // so a reader holding a shared link has no list to open and no menu.
     revPicker: !viewer,
@@ -88,7 +90,7 @@ export function revisionPicker(v) {
         <div onClick={v.revToggle} title={v.slotTitle} style={css(v.revBtnStyle)}>
           <span style={css(v.statusDotStyle)} />
           <span style={css(HEAD_MONO)}>{v.slot}</span>
-          <span style={css(META_MONO)}>{v.slotDate}</span>
+          {v.slotDated && <span style={css(META_MONO)}>{v.slotDate}</span>}
           {v.revPicker && CARET}
         </div>
       )}

@@ -132,8 +132,8 @@ export const viewButtonStyle = (open) => `display:flex;align-items:center;gap:7p
  * layer, so a card reaching under it would hide its first rows where no scroll
  * brings them back. Beside the tools the cap is the window less 240px: the
  * card's bottom edge stands 57px above the window's, and the header with its
- * strip of tabs ends at 85px (98px at 721px, where the header wraps; measured),
- * which leaves room for two more rows of tabs. `dvh`, not `vh`: on a tablet
+ * strip of tabs ends at 85px (measured; the header is one 50px row at every
+ * wide width), which leaves room for two more rows of tabs. `dvh`, not `vh`: on a tablet
  * `vh` counts the browser's toolbar as hidden, and this page never scrolls it
  * away. On a narrow window the card keeps 308px. The card itself scrolls,
  * views and documents together: it is one list with one scroll, not a list of

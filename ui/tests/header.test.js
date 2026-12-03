@@ -721,6 +721,24 @@ describe('the Share window', () => {
   })
 })
 
+// -- a window too narrow for the whole row -------------------------------------
+
+describe('the header row as the window narrows', () => {
+  it('lets go of its parts a step at a time, and leaves them to the menu on a narrow window', () => {
+    // What each step hides, and the tooltips the icon-only buttons are named
+    // by. Narrow, the steps do not apply: the menu's rows say everything whole.
+    const at = (state) => {
+      const v = headerOn(component(), { state }).view()
+      return [v.showWordmark, v.showSubtitle, v.showStatus, v.variantCaption,
+              v.iconsOnly, v.slotDated, v.filesTitle, v.tokenTitle]
+    }
+    expect(at({ step: 0 })).toEqual([true, true, true, true, false, true, '', ''])
+    expect(at({ step: 1 })).toEqual([false, false, false, false, false, true, '', ''])
+    expect(at({ step: 2 })).toEqual([false, false, false, false, true, false, 'Files', 'Editing on'])
+    expect(at({ step: 2, narrow: true })).toEqual([false, false, false, true, false, true, '', ''])
+  })
+})
+
 // -- a click on the header and Escape ------------------------------------------
 
 describe('the header over the model\'s page', () => {

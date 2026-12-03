@@ -46,18 +46,19 @@ const LABEL = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:no
 
 /**
  * The switcher: a button naming the variant on screen, captioned `variant`
- * so a reader sees it is a choice of variants and not a label of the build,
+ * so a reader sees it is a choice of variants and not a label of the build
+ * (with `caption` false, where the header is short of room, the name alone),
  * and its menu while `open`. `onToggle(event)` opens and shuts it; a click
  * anywhere else is the page's to shut it with. With `onRename(row)`, a row
  * carries before its name the pencil that renames its variant (rename.jsx).
  * Nothing at all for `choices` null.
  */
-export function VariantSwitch({ choices, open, onToggle, narrow, onRename }) {
+export function VariantSwitch({ choices, open, onToggle, narrow, onRename, caption = true }) {
   if (!choices) return null;
   return (
     <div style={css('position:relative;flex:none;min-width:0')}>
       <div onClick={onToggle} title="Variant" style={css(BUTTON)}>
-        <span style={css(`${FAINT_MONO};flex:none`)}>variant</span>
+        {caption && <span style={css(`${FAINT_MONO};flex:none`)}>variant</span>}
         <span style={css(LABEL)}>{choices.label}</span>
         <span style={css('font-size:9px;color:var(--text-faint)')}>&#9662;</span>
       </div>
