@@ -833,8 +833,9 @@ export class HmrViewport extends HTMLElement {
       safeHatch(g, this.state.cutHatch);
       // Parts flush in one plane are given a fixed winner here: `render()` has
       // just built fresh materials, and the offset lives on them. Guarded
-      // inside, like the hatch.
-      settleCoplanar(this.viewer.nestedGroup, scene);
+      // inside, like the hatch. The beds go behind the deepest of them.
+      const levels = settleCoplanar(this.viewer.nestedGroup, scene);
+      this.beds.behind(Math.max(0, ...levels.values()));
       this.view = named;
       // What is on screen, remembered beside the view for `restage()`. Set only
       // after the render succeeded: a refused document would otherwise be handed

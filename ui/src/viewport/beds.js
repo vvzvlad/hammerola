@@ -17,6 +17,7 @@
 // under the parts standing on it, and it takes its shade from the canvas behind.
 
 import { ndcAt } from "./camera.js";
+import { STEP_FACTOR, STEP_UNITS } from "./coplanar.js";
 import { internals } from "./internals.js";
 import { finite3 } from "./math.js";
 import { BEDS_ORDER, createScene3D } from "./scene3d.js";
@@ -115,6 +116,24 @@ export function createBeds(vp) {
   let edge = null;
   let raycaster = null;
   let pointer = null;
+  // The deepest step `settleCoplanar` pushed a part face of this scene back by,
+  // kept so a level handed over before the first `attach` reaches the face.
+  let deepest = 0;
+
+  /** Push the bed's face back behind whatever lies in its plane, so the bottom
+   *  face of a part standing on the bed, seen from below, is drawn over it
+   *  rather than fighting it: +1/+1 behind the deepest part face. Every part
+   *  face is already pushed back by 1/1 so its edges draw over it
+   *  (`_createBaseProps`, viewer/src/rendering/material-factory.ts), and a part
+   *  sharing a plane with a smaller one by up to `deepest` steps more
+   *  (coplanar.js).
+   *  At an equal offset the bed and a bottom face share one depth, and which of
+   *  the two is drawn changes from pixel to pixel as the camera turns. */
+  function pushBack() {
+    if (!face) return;
+    face.polygonOffsetFactor = 2 + STEP_FACTOR * deepest;
+    face.polygonOffsetUnits = 2 + STEP_UNITS * deepest;
+  }
 
   function wanted() {
     return drawn.length > 0;
@@ -123,18 +142,16 @@ export function createBeds(vp) {
   function build(namespace, grp) {
     three = namespace;
     group = grp;
-    // Pushed back behind whatever lies in its plane, so the bottom face of a
-    // part standing on the bed is drawn over it rather than fighting it.
-    // Double-sided: the reader orbits under the bed. `clippingPlanes: []`
-    // keeps the section from cutting it, as on the arrows.
-    // Translucent and writing no depth, so a part seen through the bed from
-    // below is not cut off by it.
+    // Pushed back in depth by `pushBack`. Double-sided: the reader orbits
+    // under the bed. `clippingPlanes: []` keeps the section from cutting it,
+    // as on the arrows. Translucent and writing no depth, so a part seen
+    // through the bed from below is not cut off by it.
     face = new three.MeshBasicMaterial({
       color: FACE, transparent: true, opacity: FACE_OPACITY, depthWrite: false,
-      side: three.DoubleSide, polygonOffset: true,
-      polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: [],
+      side: three.DoubleSide, polygonOffset: true, clippingPlanes: [],
       toneMapped: false,
     });
+    pushBack();
     edge = new three.LineBasicMaterial({
       color: EDGE, clippingPlanes: [], toneMapped: false,
     });
@@ -218,6 +235,12 @@ export function createBeds(vp) {
     setBeds(entry) {
       list = bedsOf(entry);
       if (sync()) widget.refresh();
+    },
+    /** The deepest step `settleCoplanar` gave a part face of the scene on
+     *  screen, 0 when it paired none. */
+    behind(level) {
+      deepest = level;
+      pushBack();
     },
     bedAt,
     pointAt,
