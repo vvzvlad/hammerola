@@ -49,8 +49,28 @@ const SUN_ICON = (
 /** The header's menus, all shut. */
 export const SHUT = { variantsOpen: false, headMenu: false, tokenPop: false, revOpen: false };
 
+// THE TWO STEPS THE WIDE ROW TAKES BEFORE IT FOLDS INTO ITS MENU (`NARROW`), as
+// the queries the header asks the window, read through `matchMedia` for the
+// reasons style.jsx gives for `NARROW`. Step 1 lets go of the wordmark, the
+// subtitle, the status chip and the variant switch's caption; step 2 draws
+// Files, Access and the token as icons and the revision without its date.
+// Each is the width at which the step before leaves the title under ~160px,
+// measured on the widest real row: a project of several variants, signed in
+// with write rights (Files, Access, the token, Comments and the theme drawn):
+//   * whole, the row takes 1123px besides the title: 1123 + 160 = 1283;
+//   * step 1 saves 226px (the wordmark 83, the chip 93, the caption 50), so
+//     897px besides the title: 897 + 160 = 1057;
+//   * step 2 saves 258px (the three labels 144, the date 114): 639px, which
+//     leaves the title 82px at 721.
+const COMPACT = ['(max-width: 1280px)', '(max-width: 1060px)'];
+
+/** How many of the steps (`COMPACT`) the window is past: 0, 1 or 2. */
+const compactStep = () => (window.matchMedia
+  ? COMPACT.filter((query) => window.matchMedia(query).matches).length : 0);
+
 /**
- * The header's values. `s` is its state (`Header`), `p` what it is drawn from:
+ * The header's values. `s` is its state (`Header`: its menus, `narrow` and
+ * `step`, the steps of `COMPACT` the window is past), `p` what it is drawn from:
  * `meta`, `token`, `readOnly`, `theme` and `builds` (BuildPage's) and `parts`
  * (the page's `headerParts()`).
  * `act` holds its doors: `stop`, `setState`, `shutPage`, `onToken(token)`,
@@ -61,6 +81,9 @@ export function headerView(s, p, act) {
   const { stop, setState, shutPage, onToken, onTheme, onRename, onFiles, onAccess } = act;
   const viewer = !token;
   const narrow = !!s.narrow;
+  // The steps are the wide row's: on a narrow window it is folded into its
+  // menu instead, whose rows say everything whole.
+  const step = narrow ? 0 : (s.step || 0);
   const variant = pageVariant(PAGE, meta);
   const toast = (said) => parts.toast(said);
 
@@ -118,41 +141,49 @@ export function headerView(s, p, act) {
   });
 
   const comments = parts.comments || null;
+  const tokenLabel = viewer || readOnly ? 'View only' : 'Editing on';
 
   return {
-    // `min-height` rather than `height`, and it wraps: with a long title the row
-    // is wider than a window just past the breakpoint, and the root is
-    // `overflow:hidden`, so a row that cannot wrap is silently cut off. Below
-    // the breakpoint the controls are rows of the header's menu (`headFolded`).
-    // Same rule as `static/_v/site.css` on the resolver's copy of this header.
-    headerStyle: 'min-height:50px;flex:none;display:flex;flex-wrap:wrap;align-items:center;'
-      + 'gap:6px 12px;padding:0 16px;'
+    // Wide, one row of 50px that never wraps: the title is the part that gives
+    // way (`titleColStyle`), and before it gets too short the row lets go of
+    // its other parts a step at a time (`COMPACT`), so nothing is pushed past a
+    // root that is `overflow:hidden` and would cut it off silently. Narrow, the
+    // controls are rows of the header's menu (`headFolded`) and the row may
+    // still break its line under a long variant beside the title, so it wraps
+    // and grows from `min-height`.
+    headerStyle: (narrow ? 'min-height:50px;flex-wrap:wrap;' : 'height:50px;')
+      + 'flex:none;display:flex;align-items:center;gap:6px 12px;padding:0 16px;'
       + `${HEADER_BAR};position:relative;z-index:30`,
 
-    // WHAT THE HEADER LETS GO OF ON A NARROW WINDOW, each said elsewhere: the
-    // wordmark beside a mark that stays and links home; the subtitle, a
-    // description of the build and not a control; the status chip, whose dot is
-    // on the revision's row of the menu, while a newer build announces itself
-    // with the banner over the model.
-    showWordmark: !narrow,
-    showSubtitle: !narrow && !!subtitle,
-    showStatus: !narrow && !!status.text,
+    // WHAT THE HEADER LETS GO OF FROM STEP 1 AND ON A NARROW WINDOW, each said
+    // elsewhere: the wordmark beside a mark that stays and links home; the
+    // subtitle, a description of the build and not a control; the status chip,
+    // whose dot is on the revision's button and its row of the menu, while a
+    // newer build announces itself with the banner over the model. From step 1
+    // only (a narrow window keeps it): the variant switch's caption, its menu
+    // headed VARIANTS.
+    showWordmark: !narrow && step < 1,
+    showSubtitle: !narrow && step < 1 && !!subtitle,
+    showStatus: !narrow && step < 1 && !!status.text,
+    variantCaption: step < 1,
+    // From step 2 Files, Access and the token are their icons, each named by
+    // its tooltip (Access's names it at every width).
+    iconsOnly: step >= 2,
 
     title,
     renameTitle: askRename && (() => askRename({ kind: 'project', variant, name: title })),
-    // The title column must be able to shrink, or its ellipsis never fires and a
-    // long name pushes the row past the window. Wide, `1 1 200px` capped at
-    // `max-content`: the row keeps one line until the title would be cut below
-    // 200px, and then the controls move down as one group (`controlsStyle`).
-    // Narrow, `1 1 0`: it takes the room the mark, the variants and the menu's
-    // button leave.
-    titleColStyle: 'display:flex;flex-direction:column;gap:1px;min-width:0;flex:'
-      + (narrow ? '1 1 0' : '1 1 200px;max-width:max-content'),
+    // The title column is the part of the row that gives way: `min-width:0`
+    // and a basis of 0, so it shrinks to whatever the rest leaves and its
+    // ellipsis fires rather than the row overflowing. Wide, it grows no further
+    // than `max-content`, and the controls take the rest (`controlsStyle`).
+    // Narrow, it takes the room the mark, the variants and the menu's button
+    // leave.
+    titleColStyle: 'display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 0'
+      + (narrow ? '' : ';max-width:max-content'),
     subtitle,
-    // Files, the token, Comments and the theme, one group pushed to the
-    // right edge: when the row wraps they go to the second line together.
-    // Narrow, the buttons are rows of the menu and the group holds only the
-    // sheets, so it lays nothing out.
+    // Files, Access, the token, Comments and the theme, one group pushed to
+    // the right edge that does not shrink. Narrow, the buttons are rows of the
+    // menu and the group holds only the sheets, so it lays nothing out.
     controlsStyle: narrow ? 'display:contents'
       : 'display:flex;align-items:center;gap:12px;margin-left:auto;flex:none',
 
@@ -173,10 +204,11 @@ export function headerView(s, p, act) {
     headMenuOpen: !!s.headMenu,
     headMenuToggle: toggle('headMenu'),
     // The revision picker's button, its row of the menu and its card
-    // (revisions.jsx), the button's dot in the status's colour.
+    // (revisions.jsx), the button's dot in the status's colour, and its date
+    // left off from step 2.
     ...revisionHead({
       narrow, viewer, open: s.revOpen, built: meta && meta.built, dot: status.dot,
-      onToggle: toggle('revOpen'),
+      dated: step < 2, onToggle: toggle('revOpen'),
     }),
     revRows,
     revEmpty,
@@ -199,6 +231,7 @@ export function headerView(s, p, act) {
     // that offers it (ENABLE_FILES). It opens the Files window over the page
     // (files.jsx), which BuildPage draws (`onFiles`).
     filesShown: !viewer && filesOn(),
+    filesTitle: step >= 2 ? 'Files' : '',
     openFiles: stop(() => {
       setState(SHUT);
       shutPage();
@@ -224,7 +257,8 @@ export function headerView(s, p, act) {
     viewer,
     tokenToggle: toggle('tokenPop', { tokenDraft: '' }),
     tokenBtnStyle: btn(false) + ';border:1px solid ' + (viewer ? 'var(--line);background:var(--card-bg)' : 'var(--accent-line);background:var(--accent-bg);color:var(--accent-text)'),
-    tokenLabel: viewer || readOnly ? 'View only' : 'Editing on',
+    tokenLabel,
+    tokenTitle: step >= 2 ? tokenLabel : '',
     readOnly,
     // What the token opens is the page's to say: each page opens different things.
     tokenHint: parts.tokenHint || '',
@@ -291,17 +325,23 @@ export default class Header extends React.Component {
     this.state = {
       ...SHUT,
       // `variants.json` once it comes (`loadVariants` in hub.js), the token's
-      // draft and whether the window is narrow, read before the first paint;
-      // whether the revision picker shows its tags alone, for this page only.
+      // draft, whether the window is narrow and how many steps of `COMPACT`
+      // it is past, both read before the first paint; whether the revision
+      // picker shows its tags alone, for this page only.
       variants: null, tokenDraft: '',
       tagsOnly: false,
       narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
+      step: compactStep(),
     };
     this.mq = null;
+    this.steps = [];
     this.gone = false;
     // Widening puts the menu down: the wide header draws none, and a flag left
     // up would bring it back open on the next crossing into narrow.
     this.onNarrow = (event) => this.setState(event.matches ? { narrow: true } : { narrow: false, headMenu: false });
+    // Read off the window whole rather than off the one query that changed: a
+    // resize across both steps changes both.
+    this.onStep = () => this.setState({ step: compactStep() });
     this.onClick = () => {
       this.shut();
       this.props.shutPage();
@@ -316,6 +356,8 @@ export default class Header extends React.Component {
   componentDidMount() {
     this.mq = window.matchMedia ? window.matchMedia(NARROW) : null;
     if (this.mq) this.mq.addEventListener('change', this.onNarrow);
+    this.steps = window.matchMedia ? COMPACT.map((query) => window.matchMedia(query)) : [];
+    this.steps.forEach((mq) => mq.addEventListener('change', this.onStep));
     // In the capture phase: a KiCad design under the page listens on the
     // window too and puts its selection out on an Escape nobody took
     // (KicadView.jsx).
@@ -329,6 +371,7 @@ export default class Header extends React.Component {
 
   componentWillUnmount() {
     if (this.mq) this.mq.removeEventListener('change', this.onNarrow);
+    this.steps.forEach((mq) => mq.removeEventListener('change', this.onStep));
     window.removeEventListener('keydown', this.onKey, true);
     this.gone = true;
   }
@@ -374,9 +417,9 @@ export default class Header extends React.Component {
               <div style={css(`${TITLE};min-width:0`)}>{v.title}</div>
               {v.renameTitle && <Pencil title="Rename project" onClick={v.renameTitle} />}
             </div>
-            {v.showSubtitle && <div style={css(`font:400 10.5px ${MONO};color:var(--text-muted);white-space:nowrap`)}>{v.subtitle}</div>}
+            {v.showSubtitle && <div style={css(`font:400 10.5px ${MONO};color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis`)}>{v.subtitle}</div>}
           </div>
-          <VariantSwitch choices={v.variantChoices} open={v.variantsOpen}
+          <VariantSwitch choices={v.variantChoices} open={v.variantsOpen} caption={v.variantCaption}
                          onToggle={v.variantsToggle} narrow={v.narrowMenus} onRename={v.variantRename} />
 
           {/* The revision and the token: each a button with its card on a
@@ -388,25 +431,25 @@ export default class Header extends React.Component {
 
           <div style={css(v.controlsStyle)}>
             {v.filesShown && !v.headFolded && (
-              <div onClick={v.openFiles} style={css(v.filesBtnStyle)}>
+              <div onClick={v.openFiles} title={v.filesTitle} style={css(v.filesBtnStyle)}>
                 {FOLDER_ICON}
-                Files
+                {!v.iconsOnly && 'Files'}
               </div>
             )}
 
             {v.accessShown && !v.headFolded && (
               <div onClick={v.openAccess} title={v.accessTitle} style={css(v.accessBtnStyle)}>
                 {KEY_ICON}
-                Access
+                {!v.iconsOnly && 'Access'}
               </div>
             )}
 
             {/* access: the token is what turns a viewer into the customer */}
             <div style={css(v.headWrapStyle)}>
               {!v.headFolded && (
-                <div onClick={v.tokenToggle} style={css(v.tokenBtnStyle)}>
+                <div onClick={v.tokenToggle} title={v.tokenTitle} style={css(v.tokenBtnStyle)}>
                   {LOCK_ICON}
-                  {v.tokenLabel}
+                  {!v.iconsOnly && v.tokenLabel}
                 </div>
               )}
               <div onClick={(e) => e.stopPropagation()} style={css(v.tokenPopStyle)}>
