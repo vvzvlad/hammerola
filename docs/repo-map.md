@@ -342,6 +342,13 @@
   the board (a GLB with parts and copper, a board-only STEP for the laminate)
   and turns them into catalogue records and footprint coordinates in KiCad's
   STEP frame
+- `src/cadbuild/kicadsolder.py` — the solder `kicadboard.load` draws on a board
+  (`Board.solder`, the `<prefix>_solder` record): a fillet on each pasted SMD pad
+  of a fitted part, up to where the part's metal stands on the pad, and a ring
+  round each through-hole pin. Evgeny Boger's `pcbviz/solder.py`
+  (github.com/wirenboard/pcb-visualizer) in the board frame, on whole arrays of
+  shapely geometry: his per-point loops took nine minutes on Wiren Board 8's main
+  board, which a hub build cannot spend
 - `kicadsvc/` — the KiCad service, an image of its own (`kicad/kicad:10.0.6-full`
   plus `server.py`, standard library only), so the hub's image carries no KiCad.
   One endpoint, `POST /export`: a tar of the board's files in, a tar of the

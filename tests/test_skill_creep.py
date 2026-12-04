@@ -11,7 +11,8 @@ Pinned here, on hand-written boards of a 40 x 40 mm outline whose holes are the 
     computed above both --near and --creep;
   * class:Default holds the nets in no other class, as KiCad 10 names every net's classes "X,Default".
 
-The script needs shapely (requirements-dev.txt) and is loaded from `skill/scripts/` by path; nothing here needs KiCad.
+The script needs shapely (requirements.txt, for the hub's solder) and is loaded from `skill/scripts/` by path;
+nothing here needs KiCad.
 """
 
 import importlib.util
