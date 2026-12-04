@@ -42,7 +42,11 @@ const ROOT = `position:fixed;inset:0;display:flex;flex-direction:column;backgrou
 const BODY = 'position:relative;flex:1;min-height:0;display:flex';
 // The page's half of the body, and the frame's.
 const PAGE_HALF = 'position:relative;flex:1 1 0;min-width:0';
-const PANE_FRAME = `flex:1 1 0;min-width:0;border:0;border-left:1px solid var(--line);background:${PAGE_BG}`;
+// A bar between the halves rather than a hairline, in an ink rather than a line
+// colour: `--line-strong` is the grey of the schematic's sheet overview and
+// vanishes against it, and a white 3D view beside a white sheet leaves any
+// 1px line unseen.
+const PANE_FRAME = `flex:1 1 0;min-width:0;border:0;border-left:4px solid var(--text-faint);background:${PAGE_BG}`;
 
 /** The page. `meta` is the build's meta.json as main.jsx read it, or null
  *  where it did not load (the model's page has the error screen for it). */

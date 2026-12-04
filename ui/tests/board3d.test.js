@@ -11,7 +11,7 @@ import * as THREE from '../../static/_v/three.module.js'
 import { mergeGeometries } from '../../static/_v/BufferGeometryUtils.js'
 import { GLTFLoader } from '../../static/_v/GLTFLoader.js'
 import {
-  designatorOf, disposeModel, exportRoot, frameBox, fromPart, layersWriteDepth, light, loadThree, measureText,
+  designatorOf, disposeModel, exportRoot, frameBox, fromPart, glideFrame, glidePose, layersWriteDepth, light, loadThree, measureText,
   mergeByMaterial,
   partOf, partPlace, partsOf, pickedPart, plainColours, sharedGeometries, SNAP_PX, snapPoint,
 } from '../src/board3d.js'
@@ -250,6 +250,50 @@ describe('the camera', () => {
       expect(position.y).toBe(2)
       expect(Math.asin(seen / (position.z - 2)) * 180 / Math.PI).toBeCloseTo(half, 9)
     }
+  })
+})
+
+describe('the pose the camera glides to', () => {
+  const surface = { top: 0.0008, bottom: -0.0008 }
+  const at = (y) => new THREE.Box3(new THREE.Vector3(0.1, y - 0.001, 0.2), new THREE.Vector3(0.3, y + 0.001, 0.4))
+  const v = (...xyz) => new THREE.Vector3(...xyz)
+  const same = (a, b) => a.forEach((n, i) => expect(n).toBeCloseTo(b[i], 9))
+
+  it('keeps the distance and the direction, with the part\'s middle as the target', () => {
+    const target = v(0, 0, 0)
+    const position = v(0.2, 0.3, 0.6)
+    const pose = glidePose(THREE, at(0.003), position, target, surface)
+    same(pose.target.toArray(), [0.2, 0.003, 0.3])
+    expect(pose.position.clone().sub(pose.target).length()).toBeCloseTo(position.length(), 12)
+    same(pose.position.clone().sub(pose.target).normalize().toArray(), position.clone().normalize().toArray())
+    // the arguments are left as they were
+    expect(position.toArray()).toEqual([0.2, 0.3, 0.6])
+    expect(target.toArray()).toEqual([0, 0, 0])
+  })
+
+  it('looks from the part\'s side when the board stands between', () => {
+    const position = v(0.2, 0.3, 0.6)
+    const below = glidePose(THREE, at(-0.003), position, v(0, 0, 0), surface)
+    const offset = below.position.clone().sub(below.target)
+    expect(offset.length()).toBeCloseTo(position.length(), 12)
+    same(offset.normalize().toArray(), position.clone().setY(-position.y).normalize().toArray())
+    // and back up for a part on top, seen from below
+    const above = glidePose(THREE, at(0.003), v(0.2, -0.3, 0.6), v(0, 0, 0), surface)
+    expect(above.position.y - above.target.y).toBeGreaterThan(0)
+  })
+
+  it('turns the camera at its distance on the way, from straight above to straight below too, up by its side', () => {
+    const start = { target: v(0, 0, 0), position: v(0, 0.5, 0) }
+    const end = { target: v(0.2, 0, 0), position: v(0.2, -0.5, 0) }
+    const half = glideFrame(THREE, start, end, 0.5)
+    same(half.target.toArray(), [0.1, 0, 0])
+    expect(half.position.toArray().every(Number.isFinite)).toBe(true)
+    expect(half.position.distanceTo(half.target)).toBeCloseTo(0.5, 12)
+    // the two ends are the poses themselves, up by the side the camera is on
+    const [first, last] = [glideFrame(THREE, start, end, 0), glideFrame(THREE, start, end, 1)]
+    same(first.position.toArray(), [0, 0.5, 0])
+    same(last.position.toArray(), [0.2, -0.5, 0])
+    expect([first.up.y, last.up.y]).toEqual([1, -1])
   })
 })
 

@@ -706,6 +706,7 @@ export class BoardPainter extends DocumentPainter {
     active_variant: string | null = null;
 
     #highlight_bbox: BBox | null = null;
+    #highlight_boxes: BBox[] = [];
 
     /**
      * World-space bounds of the highlighted nets' pads, tracks, arcs and vias
@@ -713,6 +714,11 @@ export class BoardPainter extends DocumentPainter {
      */
     get highlight_bbox() {
         return this.#highlight_bbox;
+    }
+
+    /** The boxes of the items `highlight_bbox` is the union of. */
+    get highlight_boxes(): readonly BBox[] {
+        return this.#highlight_boxes;
     }
 
     paint_footprint(fp: board_items.Footprint) {
@@ -757,6 +763,7 @@ export class BoardPainter extends DocumentPainter {
             layer.opacity = 1;
         }
         this.#highlight_bbox = null;
+        this.#highlight_boxes = [];
         this.#highlight_nets = null;
     }
 
@@ -851,11 +858,8 @@ export class BoardPainter extends DocumentPainter {
         // under the tracks and at its own translucency: zone fills on the
         // foreground layer, tracks / vias / pads on the mask layer above it.
         // Vertex alpha is not blended by the renderer; layer opacity is.
-        let bbox: BBox | null = null;
-        let zone_bbox: BBox | null = null;
-        const grow = (box: BBox) => {
-            bbox = bbox ? BBox.combine([bbox, box]) : box;
-        };
+        const boxes: BBox[] = [];
+        const zone_boxes: BBox[] = [];
         {
             const layer = this.layers.selection_fg;
             layer.opacity = ZONE_EMPHASIS_OPACITY;
@@ -866,10 +870,7 @@ export class BoardPainter extends DocumentPainter {
                 if (!zone_layers.some((name) => layer_visible(name))) continue;
                 this.paint_item(layer, zone);
                 const box = zone.bbox;
-                if (box?.valid)
-                    zone_bbox = zone_bbox
-                        ? BBox.combine([zone_bbox, box])
-                        : box;
+                if (box?.valid) zone_boxes.push(box);
             }
             layer.graphics = this.gfx.end_layer();
             layer.graphics.composite_operation = "source-over";
@@ -882,13 +883,13 @@ export class BoardPainter extends DocumentPainter {
                 if (!nets.has(track.net) || !layer_visible(track.layer))
                     continue;
                 this.paint_item(layer, track);
-                grow(track.bbox.grow(track.width / 2));
+                boxes.push(track.bbox.grow(track.width / 2));
             }
             for (const via of board.vias) {
                 if (!nets.has(via.net)) continue;
                 if (!any_copper_visible(via.layers)) continue;
                 this.paint_item(layer, via);
-                grow(via.bbox);
+                boxes.push(via.bbox);
             }
             for (const fp of board.footprints) {
                 for (const pad of fp.pads) {
@@ -896,13 +897,17 @@ export class BoardPainter extends DocumentPainter {
                     if (!any_copper_visible(pad.layers)) continue;
                     this.#paint_pad_in_place(layer, fp, pad);
                     const box = pad.bbox;
-                    if (box?.valid) grow(box);
+                    if (box?.valid) boxes.push(box);
                 }
             }
             layer.graphics = this.gfx.end_layer();
             layer.graphics.composite_operation = "source-over";
         }
-        this.#highlight_bbox = bbox ?? zone_bbox;
+        this.#highlight_boxes = boxes.length > 0 ? boxes : zone_boxes;
+        this.#highlight_bbox =
+            this.#highlight_boxes.length > 0
+                ? BBox.combine(this.#highlight_boxes)
+                : null;
 
         return true;
     }

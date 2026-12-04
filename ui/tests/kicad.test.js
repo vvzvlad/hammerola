@@ -1626,20 +1626,21 @@ describe('with the page split', () => {
   it('lights what the other half sent in every drawn view, the one on screen included, 3D following', () => {
     const { view, elements } = split()
     view.fromPeer(link('part', 'R1'))
-    expect(elements[SCH].requestCrossProbe).toHaveBeenCalledWith(designator(SCH, 'R1'))
-    expect(elements[PCB].requestCrossProbe).toHaveBeenCalledWith(designator(PCB, 'R1'))
+    expect(elements[SCH].requestCrossProbe).toHaveBeenCalledWith({ ...designator(SCH, 'R1'), glide: true })
+    expect(elements[PCB].requestCrossProbe).toHaveBeenCalledWith({ ...designator(PCB, 'R1'), glide: true })
     expect(view3d(view).three.props.selected).toBe('R1')
+    expect(view3d(view).three.props.glide).toBe(true)
     view.fromPeer(link('net', '/amp/SIG'))
     // the part put out, in the 3D view too, which knows no net of the schematic's
     expect(view3d(view).three.props.selected).toBeNull()
-    expect(elements[PCB].requestCrossProbe).toHaveBeenLastCalledWith({ targetContext: PCB, kind: 'net', value: '/amp/SIG' })
+    expect(elements[PCB].requestCrossProbe).toHaveBeenLastCalledWith({ targetContext: PCB, kind: 'net', value: '/amp/SIG', glide: true })
     // the schematic asked for the place of the net, not the first label of its name
     expect(elements[SCH].requestCrossProbe).toHaveBeenLastCalledWith(
-      { targetContext: SCH, kind: 'net', value: 'SIG', sheet: 'hw/amp.kicad_sch', uuid: 'sig-amp' })
+      { targetContext: SCH, kind: 'net', value: 'SIG', sheet: 'hw/amp.kicad_sch', uuid: 'sig-amp', glide: true })
     expect(view.state.net).toBe('/amp/SIG')
     // a net no sheet names: by its name
     view.fromPeer(link('net', 'NC'))
-    expect(elements[SCH].requestCrossProbe).toHaveBeenLastCalledWith({ targetContext: SCH, kind: 'net', value: 'NC' })
+    expect(elements[SCH].requestCrossProbe).toHaveBeenLastCalledWith({ targetContext: SCH, kind: 'net', value: 'NC', glide: true })
     view.fromPeer(link('net'))
     expect(elements[PCB].setHighlightedNets).toHaveBeenLastCalledWith([])
     expect(view.state.net).toBeNull()
@@ -1647,6 +1648,16 @@ describe('with the page split', () => {
     elements[PCB].clearSelection.mockClear()
     view.fromPeer(link('clear'))
     expect([elements[SCH].clearSelection, elements[PCB].clearSelection].map((fn) => fn.mock.calls.length)).toEqual([1, 1])
+  })
+
+  it('has the 3D view keep a pick made in this half framed, not glided to, after a pick from the other half', () => {
+    const { view, elements } = split()
+    view.fromPeer(link('part', 'R1'))
+    expect(view3d(view).three.props.glide).toBe(true)
+    view.picked(PCB, { itemType: 'footprint', reference: 'U1' })
+    expect(view3d(view).three.props.selected).toBe('U1')
+    expect(view3d(view).three.props.glide).toBe(false)
+    expect(elements[SCH].requestCrossProbe).toHaveBeenLastCalledWith(designator(SCH, 'U1'))
   })
 
   it('has the board\'s panel, on screen beside the other half, stop naming the net a part from there put out', () => {

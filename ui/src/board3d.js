@@ -443,6 +443,47 @@ export function behindBoard(box, direction, surface) {
   return part < middle ? direction.y > 0 : part > middle && direction.y < 0;
 }
 
+/**
+ * The pose the camera glides to, from `position` looking at `target`, to put
+ * the part `box` in the middle at the same distance: the target is the box's
+ * middle, and the camera lies along the direction it has now, mirrored through
+ * the board's plane where the board stands in the way (`behindBoard`), as
+ * `framePart` frames a part. `{ target, position }`.
+ */
+export function glidePose(THREE, box, position, target, surface) {
+  const offset = position.clone().sub(target);
+  const distance = offset.length();
+  const direction = offset.normalize();
+  if (behindBoard(box, direction, surface)) direction.y = -direction.y;
+  const middle = box.getCenter(new THREE.Vector3());
+  return { target: middle, position: middle.clone().addScaledVector(direction, distance) };
+}
+
+/**
+ * The camera's pose a fraction `t` (0 to 1, eased by the caller) of the way
+ * from `start` to `end`, each `{ target, position }` at one distance apart
+ * (`glidePose`): the target on the straight line between the two, the camera
+ * at that distance along a direction turned by a rotation — a straight line
+ * between the two directions runs through the target where they are opposite,
+ * straight above to straight below — and its up by the side it is on, `-y`
+ * below the board, as `framePart` sets it: it turns over where the camera
+ * crosses the board's plane and sees the board edge-on.
+ * `{ target, position, up }`.
+ */
+export function glideFrame(THREE, start, end, t) {
+  const from = start.position.clone().sub(start.target).normalize();
+  const to = end.position.clone().sub(end.target);
+  const distance = to.length();
+  const turn = new THREE.Quaternion().setFromUnitVectors(from, to.normalize());
+  const direction = from.applyQuaternion(new THREE.Quaternion().slerp(turn, t));
+  const target = start.target.clone().lerp(end.target, t);
+  return {
+    target,
+    position: target.clone().addScaledVector(direction, distance),
+    up: new THREE.Vector3(0, direction.y < 0 ? -1 : 1, 0),
+  };
+}
+
 /** Free what a model holds: its geometries and materials, the lit copies too. */
 export function disposeModel(model) {
   const held = new Set();

@@ -90,6 +90,31 @@ export class Camera2 {
         );
     }
 
+    /**
+     * The camera matrix spans the full canvas, so a point lands in the middle
+     * of the unobscured viewport, not of the canvas, when the centre is offset
+     * by the difference of the two.
+     */
+    #middle_offset(): Vec2 {
+        const fit_center = this.fit_viewport_center;
+        return new Vec2(
+            (this.viewport_size.x / 2 - fit_center.x) / this.zoom,
+            (this.viewport_size.y / 2 - fit_center.y) / this.zoom,
+        );
+    }
+
+    /** The centre that puts the world point `at` in the middle of the unobscured viewport at this zoom. */
+    center_for(at: Vec2): Vec2 {
+        const offset = this.#middle_offset();
+        return new Vec2(at.x + offset.x, at.y + offset.y);
+    }
+
+    /** The world point in the middle of the unobscured viewport at the current centre and zoom. */
+    point_at_middle(): Vec2 {
+        const offset = this.#middle_offset();
+        return new Vec2(this.center.x - offset.x, this.center.y - offset.y);
+    }
+
     public zoom_for_bbox(bbox: BBox): number {
         const available = this.fit_viewport_size;
         return Math.min(available.x / bbox.w, available.y / bbox.h);
@@ -156,17 +181,11 @@ export class Camera2 {
         ) {
             return;
         }
-        const fit_center = this.fit_viewport_center;
-        const center_x = bbox.x + bbox.w / 2;
-        const center_y = bbox.y + bbox.h / 2;
         this.zoom = this.zoom_for_bbox(bbox);
-        // The camera matrix still spans the full canvas. Offset its world
-        // center so the fitted object lands in the visible region between
-        // host-owned overlay rails rather than underneath them.
-        this.center.set(
-            center_x + (this.viewport_size.x / 2 - fit_center.x) / this.zoom,
-            center_y + (this.viewport_size.y / 2 - fit_center.y) / this.zoom,
-        );
+        // Land the fitted object in the visible region between host-owned
+        // overlay rails rather than underneath them.
+        const center = this.center_for(bbox.center);
+        this.center.set(center.x, center.y);
     }
 
     get top() {

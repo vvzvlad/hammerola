@@ -5,6 +5,7 @@
 */
 
 import type { CrossHightAble } from "../../base/cross_highlight_able";
+import { glide_camera, glide_target } from "../../base/camera-glide";
 import { Logger } from "../../base/log";
 import { BBox, Matrix3, Vec2 } from "../../base/math";
 import { Color, Renderer } from "../../graphics";
@@ -310,14 +311,26 @@ export class BoardViewer extends DocumentViewer<
         return this.set_highlighted_nets([]);
     }
 
-    /** Fit the camera to the highlighted copper. False when there is none. */
-    public focus_highlighted_nets(): boolean {
+    /**
+     * Fit the camera to the highlighted copper, or with `glide` keep its zoom
+     * and glide to the copper (see `glide_target`). False when there is none.
+     */
+    public focus_highlighted_nets(glide = false): boolean {
         const bbox = this.painter.highlight_bbox;
         if (!bbox || !bbox.valid) return false;
-        this.viewport.camera.bbox = bbox.grow(
-            Math.max(bbox.w * 0.5, 4),
-            Math.max(bbox.h * 0.5, 4),
-        );
+        if (glide) {
+            const camera = this.viewport.camera;
+            glide_camera(
+                camera,
+                glide_target(bbox, this.painter.highlight_boxes, camera),
+                () => this.draw(),
+            );
+        } else {
+            this.viewport.camera.bbox = bbox.grow(
+                Math.max(bbox.w * 0.5, 4),
+                Math.max(bbox.h * 0.5, 4),
+            );
+        }
         this.draw();
         return true;
     }
@@ -411,10 +424,13 @@ export class BoardViewer extends DocumentViewer<
         this.draw();
     }
 
-    /** Replace the highlight with one net and frame it. */
-    public focus_net(num: number | null, emit_selection = true) {
+    /**
+     * Replace the highlight with one net and put the camera on it: fitted, or
+     * with `glide` glided to at its zoom (`focus_highlighted_nets`).
+     */
+    public focus_net(num: number | null, emit_selection = true, glide = false) {
         this.highlight_net(num, emit_selection);
-        if (num) this.focus_highlighted_nets();
+        if (num) this.focus_highlighted_nets(glide);
     }
 
     /**
