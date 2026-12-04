@@ -14,6 +14,7 @@ import { STATE } from '../src/events.js'
 import { indexTree } from '../src/hub.js'
 import { css } from '../src/style.jsx'
 import { findOverlaps } from '../src/overlaps/index.js'
+import { zoneLook } from '../src/overlapsview.js'
 import { makeComponent, replaceState } from './component.js'
 import { collect, texts } from './eltree.js'
 
@@ -159,6 +160,16 @@ describe('the intersections panel', () => {
     expect([last.hidden, last.ghost]).toEqual([['/model/case'], ['/model/lid']])
     expect(last.zones.meshes).toEqual(RESULT.zones.map((one) => one.mesh))
     expect(last.zones.boxes).toEqual([])
+  })
+
+  it('leaves two boards that meet both translucent, so neither hides the volume', () => {
+    const tree = indexTree({ id: '/m', name: 'm', children: [
+      { id: '/m/case', name: 'case', key: 'case' },
+      { id: '/m/b', name: 'b', key: 'b_pcb' },
+      { id: '/m/d', name: 'd', key: 'd_pcb' },
+    ] })
+    const look = zoneLook(tree, { board: 'b', other: { board: 'd' }, keys: ['b_pcb', 'd_pcb'] })
+    expect([look.hidden, look.ghost.sort()]).toEqual([['/m/case'], ['/m/b', '/m/d']])
   })
 
   it('leaves a picked zone\'s two sides alone on screen, the case translucent, and aims at it', async () => {
