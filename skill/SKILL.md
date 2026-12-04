@@ -97,9 +97,13 @@ studied for access. Where a fastener IS in the model, ask once which tool he
 actually turns it with, and end the turn on that question — never derive the
 tool from a standard table.
 
-**Ask whether the assembly is already sold before designing it.** A make-or-buy
-line with a price and a link comes before the first geometry. (Four hours went
-into a siphon of four elbows; the ready-made one costs 309 ₽.)
+**Ask whether the assembly is already sold before designing it, without making
+him wait for it.** A make-or-buy line with a price and a link comes before the
+first geometry. The search runs in a background subagent started together with
+the say-back, never ahead of it; the line goes into your first message after the
+subagent reports. It is an offer, made once. (Four hours went into a siphon of
+four elbows; the ready-made one costs 309 ₽. Another person waited five minutes
+for an answer about his project while the agent browsed Ozon and Wildberries.)
 
 **Every number has a provenance.** A constant claiming to be measured cites a
 line in `ref/measurements.md` through `checklib.measured(...)`, one derived from

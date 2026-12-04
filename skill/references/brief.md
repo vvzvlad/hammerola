@@ -58,11 +58,17 @@ a model that works only after an unnamed one does not work. An agreed step is
 written down like hardware, with the tool's designation, in `ref/`; the geometry
 stays what comes off the bed. Printed threads are printed.
 
-**Ask whether the assembly is already sold before designing it.** A make-or-buy
-line with a price and a link comes before the first geometry. (Four hours went
-into a siphon of four elbows; the ready-made one costs 309 ₽.) Search your own
-past projects first: grep the transcripts under `~/.claude/projects/`, and the
-`cwd` in a matching file names the directory.
+**Ask whether the assembly is already sold before designing it, without making
+him wait for it.** A make-or-buy line with a price and a link comes before the
+first geometry. The search runs in a background subagent started together with
+the say-back, never ahead of it, and the line goes into your first message after
+the subagent reports. Its brief: the object in the person's words; your own past
+projects first — grep the transcripts under `~/.claude/projects/`, and the `cwd`
+in a matching file names the directory — then the shops; back comes one line per
+candidate with its price and link, or that nothing ready-made was found. It is
+an offer, made once. (Four hours went into a siphon of four elbows; the
+ready-made one costs 309 ₽. Another person waited five minutes for an answer
+about his project while the agent browsed Ozon and Wildberries.)
 
 **Hardware is named, not described.** Every fastener and bought item carries a
 designation naming exactly one product — `M6×30 DIN 912 A2`, `Ø8×60 nylon
