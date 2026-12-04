@@ -213,12 +213,15 @@ REQUIRED_PATHS = [
 # a unit if a COPY line drifts); `checklib` must resolve from /app (see checklib.py).
 # `src.cadbuild.preview_png` is not reached by `build`: it is imported lazily and a failure
 # degrades to `warning: no previews`, so only this row would catch a broken matplotlib.
+# `src.cadbuild.kicadsolder` neither: `kicadboard.load` imports it, so without this row a
+# missing shapely would surface only in the first build of a model that loads a board.
 CAD_IMPORTS = (
     ("cadquery", ""),
     ("ocp_tessellate.convert", "export_three_cad_viewer_js"),
     ("trimesh", ""),
     ("src.cadbuild.build", "build"),
     ("src.cadbuild.preview_png", "render"),
+    ("src.cadbuild.kicadsolder", "solder"),
     ("checklib", "pairwise_interference"),
 )
 

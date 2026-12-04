@@ -7,6 +7,7 @@ KiCad put each part, and the KiCad file's own track ends for the pads.
 """
 
 import contextlib
+import dataclasses
 import io
 import re
 import shutil
@@ -15,7 +16,7 @@ import pytest
 from kicadstub import BOARD, FIXTURES, KicadStub
 
 import kicadboard as top_level
-from src.cadbuild import kicadboard, parts, paths
+from src.cadbuild import kicadboard, kicadsolder, parts, paths
 from src import kicadcli
 from src.cadbuild.errors import BuildError
 from src.kicadcli import URL_ENV
@@ -65,8 +66,8 @@ def test_it_asks_for_the_two_exports_with_the_board_alone(loaded):
         ("step", kicadboard.STEP_FLAGS, "board.kicad_pcb", ["board.kicad_pcb"])]
     assert f"kicadboard: {PATH}: Could not add 3D model for U9." in log
     assert re.search(rf"kicadboard: {PATH}: 3 parts; GLB \d+\.\d s and STEP "
-                     rf"\d+\.\d s, exported side by side; processed in \d+\.\d s",
-                     log), log
+                     rf"\d+\.\d s, exported side by side; processed in \d+\.\d s; "
+                     rf"solder on 6 of 6 pads \(0 skipped\) in \d+\.\d s", log), log
 
 
 def test_the_two_exports_run_side_by_side(tmp_path, monkeypatch):
@@ -174,9 +175,10 @@ def test_the_records_are_a_catalogue_moved_by_at(loaded):
     here, moved = board.records("amp"), board.records("amp", at=at)
     colors = sorted(key for key in here if key.startswith("amp_parts_"))
     assert sorted(here) == sorted(["amp_pcb", "amp_mask", "amp_copper", "amp_silk",
-                                   *colors]) and colors
+                                   "amp_solder", *colors]) and colors
     assert here["amp_pcb"]["kind"] == "hardware"
     assert here["amp_pcb"]["color"] == kicadboard.PCB_COLOR
+    assert here["amp_solder"]["color"] == kicadboard.SOLDER_COLOR
     assert {here[key]["kind"] for key in here if key != "amp_pcb"} == {"mock"}
     for key in colors:
         assert here[key]["color"] == "#" + key.rsplit("_", 1)[1]
@@ -247,6 +249,10 @@ def test_a_footprint_s_plated_drills_are_read_with_their_larger_size():
     (found,) = kicadboard._footprints(tree)
     assert found["drills"] == pytest.approx([(10, -19, 1), (12, -20, 2)])
     assert found["unplated"] == pytest.approx([(10, -20, 3.2)])
+    # Every pad for the solder, the first drill size of each.
+    assert [(pad["number"], pad["kind"], pad["drill"]) for pad in found["every"]] == [
+        ("1", "thru_hole", 1), ("2", "thru_hole", 1.2), ("", "np_thru_hole", 3.2),
+        ("3", "smd", 0)]
 
 
 def test_a_part_colour_is_on_sixteen_levels_a_channel():
@@ -520,7 +526,8 @@ def test_a_filled_drill_a_via_and_an_unplated_hole_show_no_barrel(loaded):
     import numpy as np
 
     board, _, _ = loaded
-    _, _, through, _ = kicadboard._scene((FIXTURES / "board.glb").read_bytes(), board.thickness)
+    _, _, through, _, _ = kicadboard._scene((FIXTURES / "board.glb").read_bytes(),
+                                            board.thickness)
     drawn = through[0][through[1]][:, :, :2].mean(axis=1)
     kept = _walls(board.meshes["copper"])[0][:, :, :2].mean(axis=1)
     for (x, y), barrel in (((133, -104), True), ((133, -106.54), True), ((114, -106), True),
@@ -679,3 +686,157 @@ def test_import_kicadboard_is_the_implementation():
     assert sorted(top_level.__all__) == sorted(
         name for name in vars(top_level)
         if not name.startswith("_") and name not in ("importlib", "os", "sys"))
+
+
+def _pad_faces(board, side):
+    """The pad layer's outer faces on one side, n x 3 x 2."""
+    vertices, faces, _ = board.pads[0]
+    corners = vertices[faces]
+    z = corners[:, :, 2].mean(axis=1)
+    return corners[(z > board.thickness) if side == "F" else (z < 0)][:, :, :2]
+
+
+def test_each_pasted_pad_of_a_fitted_part_has_a_fillet_on_its_copper(loaded):
+    """R1 on the top and C1 on the bottom, flipped and turned: a fillet on each
+    of their pads, over its copper, rising from it to a terminal, facing away
+    from the board. J1's pins have their rings; the DNP R2 and J2 and the
+    mounting holes, which have no model, have nothing."""
+    import numpy as np
+
+    board, _, _ = loaded
+    assert sorted(board.solder) == ["C1", "J1", "R1"]
+    heights = board.pads[0][0][board.pads[0][1]][:, :, 2]
+    for reference, sign in (("R1", 1), ("C1", -1)):
+        vertices, faces, normals = board.solder[reference]
+        copper = _pad_faces(board, board.footprints[reference].side)
+        rise = (vertices[:, 2] - (heights.max() if sign > 0 else heights.min())) * sign
+        assert rise.min() == pytest.approx(kicadsolder.LIFT, abs=1e-9), reference
+        assert kicadsolder.HEIGHTS[0] < rise.max() <= kicadsolder.HEIGHTS[-1] + kicadsolder.LIFT
+        assert all(_over(copper, point).any() for point in vertices[:, :2]), reference
+        for pad in board.footprints[reference].pads.values():
+            assert (np.hypot(*(vertices[:, :2] - (pad.x, pad.y)).T) < 0.5).sum() > 20, (
+                reference, pad)
+        corners = vertices[faces]
+        turn = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        assert (turn[:, 2] * sign > 0).all() and (normals[:, 2] * sign > 0).all(), reference
+
+
+def test_a_through_hole_pin_has_a_ring_on_the_far_side(loaded):
+    """J1, a pin header on the top: a ring round each pin on the bottom, from
+    the pad's edge at the copper to the pin, as wide and as tall as Boger's
+    profile makes it for a 1.7 mm pad and a 1 mm drill, facing down and out."""
+    import numpy as np
+
+    board, _, _ = loaded
+    vertices, faces, normals = board.solder["J1"]
+    level = board.pads[0][0][board.pads[0][1]][:, :, 2].min()
+    radius = 1.7 * kicadsolder.RING_SHARE
+    hole = min(1 * kicadsolder.RING_DRILL_SHARE, radius * kicadsolder.RING_HOLE_SHARE)
+    height = min(kicadsolder.RING_HEIGHT, radius * kicadsolder.RING_HEIGHT_SHARE)
+    assert vertices[:, 2].max() == pytest.approx(level)
+    assert vertices[:, 2].min() == pytest.approx(level - height)
+    pins = [(pad.x, pad.y) for pad in board.footprints["J1"].pads.values()]
+    across = np.min([np.hypot(*(vertices[:, :2] - pin).T) for pin in pins], axis=0)
+    assert across.min() == pytest.approx(hole) and across.max() == pytest.approx(radius)
+    for pin in pins:
+        assert (np.hypot(*(vertices[:, :2] - pin).T) <= radius + 1e-9).sum() == len(vertices) / 2
+    corners = vertices[faces]
+    turn = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    assert (turn[:, 2] < 0).all() and (normals[:, 2] <= 0).all()
+
+
+def test_the_solder_record_is_what_board_solder_holds(loaded):
+    """`records` draws what `solder` holds: a recipe that leaves a part's
+    solder out drops it from the record, and none at all drops the record."""
+    board, _, _ = loaded
+    count = len(board.records("amp")["amp_solder"]["mesh"].faces)
+    assert count == sum(len(faces) for _, faces, _ in board.solder.values())
+    some = dataclasses.replace(board, solder={"J1": board.solder["J1"]})
+    assert len(some.records("amp")["amp_solder"]["mesh"].faces) == len(board.solder["J1"][1])
+    assert "amp_solder" not in dataclasses.replace(board, solder={}).records("amp")
+
+
+def test_a_fillet_climbs_as_boger_chose_for_a_lead_and_an_end_cap():
+    """Which cut the fillet climbs to, from which heights are contacts and how
+    much of the pad each covers: a lead to the highest still nearly as wide as
+    the lowest, an end cap to the highest under 0.6 of its highest contact,
+    neither past half the pad's smaller side, and none whose lowest contact
+    stands off the pad."""
+    import numpy as np
+
+    heights = np.array(kicadsolder.HEIGHTS)
+    contact = heights >= 0.04
+    area = np.where(heights < 0.2, 1.0, 0.5)
+    pad = (1.0, 2.0)
+    assert heights[kicadsolder._choose(contact, area, pad, False)] == 0.15
+    assert heights[kicadsolder._choose(contact, area, pad, True)] == 0.21
+    assert heights[kicadsolder._choose(contact, area, (0.2, 2.0), False)] == 0.10
+    assert kicadsolder._choose(heights > 0.15, area, pad, False) is None
+
+
+# `kicadsolder.solder` on pads drawn here, no KiCad: a 1.0 x 0.6 mm pad's copper
+# at LEVEL over a 1.6 mm board, and a lead standing on it, a 0.4 mm square
+# column 0.5 mm tall whose every cut is the same square.
+LEVEL = 1.635
+
+
+def _pad(number, x, layers, kind="smd", **fields):
+    return {"number": number, "kind": kind, "shape": "rect", "x": x, "y": 0.0,
+            "size": (1.0, 0.6), "layers": layers, "drill": 0, **fields}
+
+
+def _copper(*xs):
+    """The pad layer's faces of a pad at each of `xs`: two triangles each."""
+    import numpy as np
+
+    vertices = np.array([(x + dx, dy, LEVEL) for x in xs
+                         for dx, dy in ((-0.5, -0.3), (0.5, -0.3), (0.5, 0.3), (-0.5, 0.3))])
+    faces = np.array([[i, i + 1, i + 2] for i in range(0, len(vertices), 4)]
+                     + [[i, i + 2, i + 3] for i in range(0, len(vertices), 4)])
+    return vertices, faces
+
+
+def _lead(x):
+    """A lead on the pad at x: the column's (vertices, faces)."""
+    import numpy as np
+
+    vertices = np.array([(x + dx, dy, z) for z in (LEVEL, LEVEL + 0.5)
+                         for dy in (-0.2, 0.2) for dx in (-0.2, 0.2)])
+    faces = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+                      [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    return vertices, faces
+
+
+def test_a_board_without_a_pad_layer_has_no_solder_and_skips_every_pad():
+    """A GLB with no pads: nothing to draw on, and each pad that should have
+    solder is counted as skipped rather than failing the build."""
+    import numpy as np
+
+    pads = [_pad("1", 0.0, ["F.Cu", "F.Paste"]), _pad("2", 3.0, ["*.Cu"], kind="thru_hole", drill=1.0)]
+    empty = (np.zeros((0, 3)), np.zeros((0, 3), dtype=int))
+    assert kicadsolder.solder([("U1", "F", "SOIC", pads)], {}, empty, 1.6) == (
+        {}, 2, [("U1", "1"), ("U1", "2")])
+
+
+def test_only_a_pad_with_copper_and_paste_on_one_side_gets_a_fillet():
+    """Three pads with a lead on each: copper and paste on the top, copper
+    alone, copper on the top and paste on the bottom. Only the first is
+    soldered, and the other two are not counted as wanting solder."""
+    pads = [_pad("1", 0.0, ["F.Cu", "F.Paste"]), _pad("2", 2.0, ["F.Cu"]),
+            _pad("3", 4.0, ["F.Cu", "B.Paste"])]
+    metal = {"U1": [_lead(x) for x in (0.0, 2.0, 4.0)]}
+    made, wanted, skipped = kicadsolder.solder([("U1", "F", "SOIC", pads)], metal,
+                                               _copper(0.0, 2.0, 4.0), 1.6)
+    assert (wanted, skipped, len(made["U1"])) == (1, [], 1)
+    assert made["U1"][0][0][:, 0].max() <= 0.5
+
+
+def test_a_custom_pad_climbs_by_its_copper_s_size_not_its_anchor_s():
+    """A custom pad whose anchor is 0.1 mm and copper 1.0 x 0.6 mm: the fillet
+    climbs to 0.28 mm, under half the copper's smaller side; the anchor's size
+    would have stopped it at 0.04."""
+    pad = _pad("1", 0.0, ["F.Cu", "F.Paste"], shape="custom", size=(0.1, 0.1))
+    made, _, _ = kicadsolder.solder([("U1", "F", "QFN", [pad])], {"U1": [_lead(0.0)]},
+                                    _copper(0.0), 1.6)
+    vertices = made["U1"][0][0]
+    assert vertices[:, 2].max() - LEVEL - kicadsolder.LIFT == pytest.approx(0.28)

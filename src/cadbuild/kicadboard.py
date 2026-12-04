@@ -43,6 +43,10 @@ them in to sRGB first (`_srgb`); the layers' are sRGB already.
 those with no 3D model (a mounting hole) and DNP ones too; `bounds` is what says
 whether its part is in the GLB.
 
+`solder` is drawn from the two (`kicadsolder`): a fillet on each pasted SMD pad
+of a part in the GLB, up to where its terminal stands on the pad, and a ring
+round each of its through-hole pins on the side opposite its own.
+
 A board that cannot be exported -- kicad-cli refuses it, the sidecar does not
 answer, or no sidecar is named (`KICAD_URL`) -- fails the build with a
 `BuildError` naming the board and why.
@@ -76,6 +80,8 @@ STEP_FLAGS = ("--board-only",)
 # KiCad's default solder mask green, the colour a board is seen in, for the
 # laminate solid, which the STEP carries no colour for.
 PCB_COLOR = "#143324"
+# The solder's colour: Boger's, linear (0.45, 0.48, 0.52), in sRGB.
+SOLDER_COLOR = "#b3b8bf"
 
 # What counts as ON a laminate face: the GLB is float32 metres, the STEP mm.
 FACE_TOL = 1e-3
@@ -198,6 +204,10 @@ class Board:
     # pads: (the pads' outer faces and their through-faces, both as `_scene`
     # left them, the board's edge, the edge of the laminate the build keeps).
     pads: tuple | None = dataclasses.field(default=None, repr=False)
+    # The solder on the pads of each fitted part (`kicadsolder`), in the board
+    # frame: {reference: (vertices, faces, normals)}. A recipe leaves a part's
+    # out or moves it with `dataclasses.replace(board, solder=...)`.
+    solder: dict = dataclasses.field(default_factory=dict, repr=False)
 
     def records(self, prefix, at=None, copper="all"):
         """The catalogue entries of this board, all moved by `at` (a
@@ -206,7 +216,9 @@ class Board:
           `<prefix>_pcb`             the laminate, `hardware`, solder mask green;
           `<prefix>_mask`, `<prefix>_copper`, `<prefix>_silk`
                                      the board's layers, `mock`, KiCad's colours;
-          `<prefix>_parts_<rrggbb>`  the fitted parts, merged by colour, `mock`.
+          `<prefix>_parts_<rrggbb>`  the fitted parts, merged by colour, `mock`;
+          `<prefix>_solder`          the solder of every part in `solder`,
+                                     `mock`, none when it is empty.
 
         `copper` is what `<prefix>_copper` keeps: "all" the pads, tracks, zones
         and vias; "pads" the pads alone, with the walls of their open plated
@@ -235,6 +247,8 @@ class Board:
                 del meshes["copper"]
             else:
                 meshes["copper"] = self._pad_copper(meshes["copper"][3])
+        if self.solder:
+            meshes = {**meshes, "solder": (*_joined(list(self.solder.values())), SOLDER_COLOR)}
         for name, (vertices, faces, normals, color) in meshes.items():
             mesh = trimesh.Trimesh(vertices=vertices @ rotation.T + shift,
                                    faces=faces,
@@ -285,23 +299,35 @@ def load(path):
             print(f"kicadboard: {path}: {line.strip()}")
 
     import cadquery as cq
+    import numpy as np
+
+    from . import kicadsolder
 
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="kicadboard-") as scratch:
         (Path(scratch) / "board.step").write_bytes(step)
         laminate = cq.importers.importStep(str(Path(scratch) / "board.step")).val()
     thickness = laminate.BoundingBox().zlen
-    meshes, bounds, through, pads = _scene(glb, thickness)
+    meshes, bounds, through, pads, metal = _scene(glb, thickness)
     tree = _sexpr(source.read_text(encoding="utf-8", errors="replace"))
-    footprints, filled, holes = {}, [], []
+    footprints, filled, holes, fitted = {}, [], [], []
     for found in _footprints(tree):
         drills = found.pop("drills")
         holes += drills + found.pop("unplated")
+        package, every = found.pop("package"), found.pop("every")
         if bounds.get(found["reference"]) is not None:
             filled += drills
+            if found["reference"] not in footprints:
+                fitted.append((found["reference"], found["side"], package, every))
         footprints.setdefault(found["reference"], Footprint(
             location=_location(found, thickness),
             bounds=bounds.get(found["reference"]), **found))
+    soldering = time.monotonic()
+    solder, wanted, skipped = kicadsolder.solder(
+        fitted, metal, pads[0][:2] if pads else (np.zeros((0, 3)), np.zeros((0, 3), dtype=int)),
+        thickness)
+    solder = {reference: _joined(pieces) for reference, pieces in solder.items()}
+    soldered = time.monotonic() - soldering
     kept = edge = None
     if "copper" in meshes:
         *copper, color = meshes["copper"]
@@ -317,9 +343,10 @@ def load(path):
                 f"GLB {_took(glb_seconds)} and STEP {_took(step_seconds)}, "
                 f"exported side by side")
     print(f"kicadboard: {path}: {len(bounds)} parts; {exported}; processed in "
-          f"{time.monotonic() - started:.1f} s")
+          f"{time.monotonic() - started:.1f} s; solder on {wanted - len(skipped)} of "
+          f"{wanted} pads ({len(skipped)} skipped) in {soldered:.1f} s")
     return Board(str(path), thickness, footprints, laminate, meshes,
-                 None if pads is None else (*pads, edge, kept))
+                 None if pads is None else (*pads, edge, kept), solder)
 
 
 def _export(source, fmt, flags, url):
@@ -774,9 +801,10 @@ def _scene(glb, thickness):
 
     -> ({name: (vertices, faces, normals, "#rrggbb")}, {reference: bounds},
     the copper's faces that run through the laminate (`_through`) or None
-    when the GLB has no copper, and the pads' alone: their outer faces
+    when the GLB has no copper, the pads' alone: their outer faces
     (`_outer`) and their through-faces, neither merged, or None when it has
-    no pads).
+    no pads, and {reference: [(vertices, faces), ...]}, the part's pieces
+    whose material is metal (`kicadsolder.is_metal_color`), for the solder).
     A layer's colour is its material's as KiCad wrote it, which is what its
     own 3D viewer shows; a part's is its material's turned from linear light
     to sRGB (`_srgb`) and put on `COLOR_LEVELS`, so the parts of
@@ -785,6 +813,8 @@ def _scene(glb, thickness):
     what took the time.
     """
     import numpy as np
+
+    from .kicadsolder import is_metal_color
 
     gltf, blob = _gltf(glb)
     nodes = gltf.get("nodes", [])
@@ -798,8 +828,10 @@ def _scene(glb, thickness):
         tops = only["children"]
     # glTF to the board frame: x stays, y = -glTF z, z = glTF y; mm.
     axes = np.array([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]])
-    layers, parts, extent, colors = {}, {}, {}, {}
+    layers, parts, extent, colors, metal = {}, {}, {}, {}, {}
     materials = [_color(material) for material in gltf.get("materials", [])]
+    metals = [is_metal_color(material.get("pbrMetallicRoughness", {}).get(
+        "baseColorFactor", (1.0, 1.0, 1.0, 1.0))) for material in gltf.get("materials", [])]
     stack = [(index, nodes[index].get("name", ""), _placed(above, nodes[index]))
              for index in tops]
     while stack:
@@ -838,6 +870,8 @@ def _scene(glb, thickness):
                 colors.setdefault(kind, color)
                 layers.setdefault(kind, []).append(piece)
                 continue
+            if "material" in primitive and metals[primitive["material"]]:
+                metal.setdefault(top, []).append((vertices, faces))
             color = _quantised(_srgb(color))
             record = f"parts_{color[1:]}"
             colors[record] = color
@@ -866,7 +900,7 @@ def _scene(glb, thickness):
     bounds = {reference: tuple(float(c) for c in (*low, *high))
               for reference, (low, high) in extent.items()}
     return (meshes, bounds, _merged(*_joined(through)) if through else None,
-            pads)
+            pads, metal)
 
 
 def _srgb(color):
@@ -1025,9 +1059,12 @@ def _children(node, name):
 def _footprints(tree):
     """Each footprint of a parsed board as the fields of a `Footprint`, minus
     `location` and `bounds`, plus `drills`, its plated holes as (x, y, the
-    drill's larger size) in the board frame, and `unplated`, its unplated ones
-    alike; the reference is the `Reference` property, or the `fp_text
-    reference` of a KiCad 6/7 file."""
+    drill's larger size) in the board frame, `unplated`, its unplated ones
+    alike, `package`, its library item's name, and `every`, all its pads for
+    the solder (`kicadsolder`): number, kind (`smd`, `thru_hole`...), shape,
+    x, y, size (KiCad's, in the pad's own frame), layers and drill (its first
+    size, 0 without one). The reference is the `Reference` property, or the
+    `fp_text reference` of a KiCad 6/7 file."""
     for node in _children(tree, "footprint"):
         at = _children(node, "at")[0]
         x, y = float(at[1]), float(at[2])
@@ -1039,7 +1076,7 @@ def _footprints(tree):
                         if item[1] == "reference"])[0]
         # A pad's offset is in the footprint's unturned frame, KiCad's y down.
         cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-        pads, drills, unplated = {}, [], []
+        pads, drills, unplated, every = {}, [], [], []
         for pad in _children(node, "pad"):
             local = _children(pad, "at")[0]
             px, py = float(local[1]), float(local[2])
@@ -1047,11 +1084,19 @@ def _footprints(tree):
             centre = (x + px * cos + py * sin, -(y - px * sin + py * cos))
             pads.setdefault(pad[1], Pad(*centre, (net[0][-1] or None) if net else None))
             drill = _children(pad, "drill")
-            if pad[2] in ("thru_hole", "np_thru_hole") and drill:
-                # `(drill 1)` or `(drill oval 1.2 2)`, and maybe an `(offset ...)`.
-                (drills if pad[2] == "thru_hole" else unplated).append(
-                    (*centre, max(float(atom) for atom in drill[0][1:]
-                                  if isinstance(atom, str) and atom != "oval")))
+            # `(drill 1)` or `(drill oval 1.2 2)`, and maybe an `(offset ...)`.
+            sizes = [float(atom) for atom in (drill[0][1:] if drill else ())
+                     if isinstance(atom, str) and atom != "oval"]
+            if pad[2] in ("thru_hole", "np_thru_hole") and sizes:
+                (drills if pad[2] == "thru_hole" else unplated).append((*centre, max(sizes)))
+            size = _children(pad, "size")
+            layers = _children(pad, "layers")
+            every.append({"number": pad[1], "kind": pad[2], "shape": pad[3],
+                          "x": centre[0], "y": centre[1],
+                          "size": (float(size[0][1]), float(size[0][2])) if size else (0.0, 0.0),
+                          "layers": tuple(layers[0][1:]) if layers else (),
+                          "drill": sizes[0] if sizes else 0.0})
         yield {"reference": reference, "x": x, "y": -y, "angle": angle,
                "side": "B" if layer.startswith("B.") else "F", "pads": pads,
-               "drills": drills, "unplated": unplated}
+               "drills": drills, "unplated": unplated,
+               "package": node[1].rsplit(":", 1)[-1], "every": every}
