@@ -97,13 +97,18 @@ studied for access. Where a fastener IS in the model, ask once which tool he
 actually turns it with, and end the turn on that question — never derive the
 tool from a standard table.
 
-**Ask whether the assembly is already sold before designing it, without making
-him wait for it.** A make-or-buy line with a price and a link comes before the
-first geometry. The search runs in a background subagent started together with
-the say-back, never ahead of it; the line goes into your first message after the
-subagent reports. It is an offer, made once. (Four hours went into a siphon of
-four elbows; the ready-made one costs 309 ₽. Another person waited five minutes
-for an answer about his project while the agent browsed Ozon and Wildberries.)
+**Look for the assembly ready-made in the background, while you do what he
+asked.** The search never delays the work: start a background subagent on it
+with your first step — the say-back, the block preview, whatever he asked for —
+and carry on without waiting for it. A make-or-buy line with a price and a link
+goes into your first message after the subagent reports, and only for a
+ready-made item that is the same object: the shape and size he described. With
+none found, nothing about buying is said: no "not found", no "the closest is",
+no price of something else. It is an offer, made once. (Four hours went into a
+siphon of four elbows; the ready-made one costs 309 ₽. Another person waited
+five minutes for an answer about his project while the agent browsed Ozon and
+Wildberries. A pill box the size of a credit card and 15 mm thick got the price
+of an ordinary three-cell one and "not found in this format, so we make it".)
 
 **Every number has a provenance.** A constant claiming to be measured cites a
 line in `ref/measurements.md` through `checklib.measured(...)`, one derived from

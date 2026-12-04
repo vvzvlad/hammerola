@@ -58,17 +58,21 @@ a model that works only after an unnamed one does not work. An agreed step is
 written down like hardware, with the tool's designation, in `ref/`; the geometry
 stays what comes off the bed. Printed threads are printed.
 
-**Ask whether the assembly is already sold before designing it, without making
-him wait for it.** A make-or-buy line with a price and a link comes before the
-first geometry. The search runs in a background subagent started together with
-the say-back, never ahead of it, and the line goes into your first message after
-the subagent reports. Its brief: the object in the person's words; your own past
-projects first — grep the transcripts under `~/.claude/projects/`, and the `cwd`
-in a matching file names the directory — then the shops; back comes one line per
-candidate with its price and link, or that nothing ready-made was found. It is
-an offer, made once. (Four hours went into a siphon of four elbows; the
-ready-made one costs 309 ₽. Another person waited five minutes for an answer
-about his project while the agent browsed Ozon and Wildberries.)
+**Look for the assembly ready-made in the background, while you do what he
+asked.** The search never delays the work: start a background subagent on it
+with your first step — the say-back, the block preview, whatever he asked for —
+and carry on without waiting for it. Its brief: the object in the person's
+words, with its shape and size; your own past projects first — grep the
+transcripts under `~/.claude/projects/`, and the `cwd` in a matching file names
+the directory — then the shops; back comes the price and link of each ready-made
+item that is the same object, the shape and size he described, or nothing. The
+make-or-buy line goes into your first message after the subagent reports. With
+none found, nothing about buying is said: no "not found", no "the closest is",
+no price of something else. It is an offer, made once. (Four hours went into a
+siphon of four elbows; the ready-made one costs 309 ₽. Another person waited
+five minutes for an answer about his project while the agent browsed Ozon and
+Wildberries. A pill box the size of a credit card and 15 mm thick got the price
+of an ordinary three-cell one and "not found in this format, so we make it".)
 
 **Hardware is named, not described.** Every fastener and bought item carries a
 designation naming exactly one product — `M6×30 DIN 912 A2`, `Ø8×60 nylon
