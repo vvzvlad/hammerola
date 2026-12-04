@@ -43,9 +43,11 @@ them in to sRGB first (`_srgb`); the layers' are sRGB already.
 those with no 3D model (a mounting hole) and DNP ones too; `bounds` is what says
 whether its part is in the GLB.
 
-`solder` is drawn from the two (`kicadsolder`): a fillet on each pasted SMD pad
-of a part in the GLB, up to where its terminal stands on the pad, and a ring
-round each of its through-hole pins on the side opposite its own.
+`solder`, when `load` is asked for it, is drawn from the two (`kicadsolder`): a
+fillet on each pasted SMD pad of a part in the GLB, up to where its terminal
+stands on the pad, and a ring round each of its through-hole pins on the side
+opposite its own. It costs seconds a board, so a model that does not show it
+does not pay for it.
 
 A board that cannot be exported -- kicad-cli refuses it, the sidecar does not
 answer, or no sidecar is named (`KICAD_URL`) -- fails the build with a
@@ -205,8 +207,9 @@ class Board:
     # left them, the board's edge, the edge of the laminate the build keeps).
     pads: tuple | None = dataclasses.field(default=None, repr=False)
     # The solder on the pads of each fitted part (`kicadsolder`), in the board
-    # frame: {reference: (vertices, faces, normals)}. A recipe leaves a part's
-    # out or moves it with `dataclasses.replace(board, solder=...)`.
+    # frame: {reference: (vertices, faces, normals)}; empty unless `load` was
+    # asked for it. A recipe leaves a part's out or moves it with
+    # `dataclasses.replace(board, solder=...)`.
     solder: dict = dataclasses.field(default_factory=dict, repr=False)
 
     def records(self, prefix, at=None, copper="all"):
@@ -278,8 +281,9 @@ class Board:
         return (*_joined([_on_board(*_merged(*outer), edge), walls]), color)
 
 
-def load(path):
-    """The board at `path`, relative to the project root, exported now."""
+def load(path, solder=False):
+    """The board at `path`, relative to the project root, exported now; with
+    its `solder` drawn when `solder` is true, else none."""
     url = os.environ.get(kicadcli.URL_ENV)
     if not url:
         raise BuildError(
@@ -322,12 +326,15 @@ def load(path):
         footprints.setdefault(found["reference"], Footprint(
             location=_location(found, thickness),
             bounds=bounds.get(found["reference"]), **found))
-    soldering = time.monotonic()
-    solder, wanted, skipped = kicadsolder.solder(
-        fitted, metal, pads[0][:2] if pads else (np.zeros((0, 3)), np.zeros((0, 3), dtype=int)),
-        thickness)
-    solder = {reference: _joined(pieces) for reference, pieces in solder.items()}
-    soldered = time.monotonic() - soldering
+    drawn, said_solder = {}, ""
+    if solder:
+        soldering = time.monotonic()
+        made, wanted, skipped = kicadsolder.solder(
+            fitted, metal, pads[0][:2] if pads else (np.zeros((0, 3)), np.zeros((0, 3), dtype=int)),
+            thickness)
+        drawn = {reference: _joined(pieces) for reference, pieces in made.items()}
+        said_solder = (f"; solder on {wanted - len(skipped)} of {wanted} pads "
+                       f"({len(skipped)} skipped) in {time.monotonic() - soldering:.1f} s")
     kept = edge = None
     if "copper" in meshes:
         *copper, color = meshes["copper"]
@@ -343,10 +350,9 @@ def load(path):
                 f"GLB {_took(glb_seconds)} and STEP {_took(step_seconds)}, "
                 f"exported side by side")
     print(f"kicadboard: {path}: {len(bounds)} parts; {exported}; processed in "
-          f"{time.monotonic() - started:.1f} s; solder on {wanted - len(skipped)} of "
-          f"{wanted} pads ({len(skipped)} skipped) in {soldered:.1f} s")
+          f"{time.monotonic() - started:.1f} s{said_solder}")
     return Board(str(path), thickness, footprints, laminate, meshes,
-                 None if pads is None else (*pads, edge, kept), solder)
+                 None if pads is None else (*pads, edge, kept), drawn)
 
 
 def _export(source, fmt, flags, url):

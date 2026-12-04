@@ -342,7 +342,7 @@
   the board (a GLB with parts and copper, a board-only STEP for the laminate)
   and turns them into catalogue records and footprint coordinates in KiCad's
   STEP frame
-- `src/cadbuild/kicadsolder.py` — the solder `kicadboard.load` draws on a board
+- `src/cadbuild/kicadsolder.py` — the solder `kicadboard.load(…, solder=True)` draws on a board
   (`Board.solder`, the `<prefix>_solder` record): a fillet on each pasted SMD pad
   of a fitted part, up to where the part's metal stands on the pad, and a ring
   round each through-hole pin. Evgeny Boger's `pcbviz/solder.py`

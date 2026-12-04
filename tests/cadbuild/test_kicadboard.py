@@ -42,7 +42,7 @@ def loaded(tmp_path_factory):
         paths.set_project_root(root)
         try:
             with contextlib.redirect_stdout(log):
-                board = kicadboard.load(PATH)
+                board = kicadboard.load(PATH, solder=True)
         finally:
             paths.set_project_root(None)
     return board, stub.requests, log.getvalue()
@@ -68,6 +68,26 @@ def test_it_asks_for_the_two_exports_with_the_board_alone(loaded):
     assert re.search(rf"kicadboard: {PATH}: 3 parts; GLB \d+\.\d s and STEP "
                      rf"\d+\.\d s, exported side by side; processed in \d+\.\d s; "
                      rf"solder on 6 of 6 pads \(0 skipped\) in \d+\.\d s", log), log
+
+
+def test_without_solder_asked_for_a_board_has_none_and_no_record(tmp_path, monkeypatch):
+    """Solder is opt-in: by default `load` draws none, says nothing of it,
+    and `records` has no `_solder`."""
+    pytest.importorskip("cadquery")
+    pytest.importorskip("trimesh")
+    (tmp_path / "kicad").mkdir()
+    shutil.copyfile(BOARD, tmp_path / PATH)
+    log = io.StringIO()
+    with KicadStub(ANSWERS) as stub:
+        monkeypatch.setenv(URL_ENV, stub.url)
+        paths.set_project_root(tmp_path)
+        try:
+            with contextlib.redirect_stdout(log):
+                board = kicadboard.load(PATH)
+        finally:
+            paths.set_project_root(None)
+    assert board.solder == {} and "solder" not in log.getvalue()
+    assert not any(key.endswith("_solder") for key in board.records("amp"))
 
 
 def test_the_two_exports_run_side_by_side(tmp_path, monkeypatch):
