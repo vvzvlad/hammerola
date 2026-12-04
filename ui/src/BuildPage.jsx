@@ -15,8 +15,9 @@
 // and `onSplit`) divides the area under the header in two: `pane` is the `src`
 // of a frame beside the page, which holds the same build page without the
 // header (`inPane`), so each half has its own view, and the frame's address
-// goes into this page's `split=` (address.js). The frame's own Split asks this
-// page to shut it (`hmrUnsplit`).
+// goes into this page's `split=` (address.js). The bar between the halves is
+// dragged to share the width otherwise (`onDividerDown`). The frame's own Split
+// asks this page to shut it (`hmrUnsplit`).
 
 import React from 'react';
 
@@ -40,13 +41,23 @@ const ROOT = `position:fixed;inset:0;display:flex;flex-direction:column;backgrou
   + `font-family:${SANS};font-size:13px;overflow:hidden;z-index:5`;
 // Under the header, the box the page fills.
 const BODY = 'position:relative;flex:1;min-height:0;display:flex';
-// The page's half of the body, and the frame's.
-const PAGE_HALF = 'position:relative;flex:1 1 0;min-width:0';
-// A bar between the halves rather than a hairline, in an ink rather than a line
-// colour: `--line-strong` is the grey of the schematic's sheet overview and
-// vanishes against it, and a white 3D view beside a white sheet leaves any
-// 1px line unseen.
-const PANE_FRAME = `flex:1 1 0;min-width:0;border:0;border-left:4px solid var(--text-faint);background:${PAGE_BG}`;
+// The page's half of the body, and the frame's; each grows by its share of the
+// width (`share`, `flexOf`).
+const PAGE_HALF = 'position:relative;min-width:0';
+const PANE_FRAME = `min-width:0;border:0;background:${PAGE_BG}`;
+// The bar between the halves, which the reader drags to move it. A bar rather
+// than a hairline, in an ink rather than a line colour: `--line-strong` is the
+// grey of the schematic's sheet overview and vanishes against it, and a white
+// 3D view beside a white sheet leaves any 1px line unseen. Its grip reaches past
+// it on both sides: four pixels are too narrow to catch.
+const DIVIDER = 'position:relative;flex:0 0 4px;background:var(--text-faint);cursor:col-resize;touch-action:none';
+const DIVIDER_GRIP = 'position:absolute;top:0;bottom:0;left:-4px;right:-4px;z-index:1';
+// The narrowest a half is dragged to: its bottom bar shows the view button
+// whole at its cap (`viewButtonStyle`, 140px) from about this width, the button
+// with "Schematic" (101px) from 380px (measured). A body too narrow for two
+// keeps the halves even.
+const LEAST_HALF = 420;
+const flexOf = (grow) => `${grow} 1 0`;
 
 /** The page. `meta` is the build's meta.json as main.jsx read it, or null
  *  where it did not load (the model's page has the error screen for it). */
@@ -61,8 +72,9 @@ export default class BuildPage extends React.Component {
     this.paneQuery = at.split;
     // `set` is the Files window's change set, null for none; `commit` how its
     // Commit is going or how it ended (`commit` in files.jsx).
+    // `share` is the page's share of the width beside the frame.
     this.state = {
-      pane: !this.inPane && at.split !== null ? at.path + at.split : null,
+      pane: !this.inPane && at.split !== null ? at.path + at.split : null, share: 0.5,
       meta: props.meta, token: readToken(), theme: readTheme(), builds: null, rename: null,
       files: false, set: null, commit: null,
       // The role `builds.json` named for the token, and whether it said there
@@ -73,7 +85,40 @@ export default class BuildPage extends React.Component {
     this.page = React.createRef();
     this.filesWindow = React.createRef();
     this.paneFrame = React.createRef();
+    this.body = React.createRef();
+    this.pageHalf = React.createRef();
     this.gone = false;
+    // The bar between the halves being dragged: the body's box and the share
+    // so far. The halves follow the pointer on their elements, so the page does
+    // not redraw on every move, and the share goes into the state on release.
+    // The frame takes no pointer meanwhile, or the moves over it would go to
+    // the frame's document rather than to the bar. A mouse drags with its left
+    // button only: the right one opens the browser's menu, which takes the
+    // release.
+    this.drag = null;
+    this.onDividerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      this.drag = { box: this.body.current.getBoundingClientRect(), share: this.state.share };
+      this.paneFrame.current.style.pointerEvents = 'none';
+    };
+    this.onDividerMove = (event) => {
+      if (!this.drag) return;
+      const { box } = this.drag;
+      const least = Math.min(0.5, LEAST_HALF / box.width);
+      const share = Math.min(1 - least, Math.max(least, (event.clientX - box.left) / box.width));
+      this.drag.share = share;
+      this.pageHalf.current.style.flex = flexOf(share);
+      this.paneFrame.current.style.flex = flexOf(1 - share);
+    };
+    this.onDividerUp = () => {
+      if (!this.drag) return;
+      const { share } = this.drag;
+      this.drag = null;
+      this.paneFrame.current.style.pointerEvents = '';
+      this.setState({ share });
+    };
     // The set as it stands this moment, ahead of the render it asks for:
     // Commit and leaving the page read it right after the window hands up the
     // text typed last.
@@ -169,6 +214,9 @@ export default class BuildPage extends React.Component {
 
   componentDidUpdate(prev, before) {
     const { token, theme } = this.state;
+    // A bar removed mid-drag (Back shut the second view) is never released:
+    // its lost capture goes to the document, which React does not hear.
+    if (this.state.pane === null) this.drag = null;
     const frame = this.paneFrame.current;
     if (frame && (before.token !== token || before.theme !== theme)) {
       frame.contentWindow.postMessage({ hmrSettings: { theme, token } }, window.location.origin);
@@ -249,7 +297,7 @@ export default class BuildPage extends React.Component {
   }
 
   render() {
-    const { meta, theme, builds, rename, files, set, commit, pane, access: accessOpen } = this.state;
+    const { meta, theme, builds, rename, files, set, commit, pane, share, access: accessOpen } = this.state;
     const { token, readOnly } = accessOf(this.state);
     const Page = meta && meta.kind === DOCUMENTS_KIND ? DocShell : HammerolaViewer;
     // A first change starts a set only on the newest revision of a variant —
@@ -266,17 +314,24 @@ export default class BuildPage extends React.Component {
                     onRename={this.onRename} onFiles={this.onFiles} onAccess={this.onAccess}
                     shutPage={this.shutPage} />
           )}
-          <div style={css(BODY)}>
+          <div ref={this.body} style={css(BODY)}>
             {/* Always the first child, so that opening the second view does not
                 remount the page. */}
-            <div style={css(PAGE_HALF)}>
+            <div ref={this.pageHalf} style={{ ...css(PAGE_HALF), flex: flexOf(pane !== null ? share : 1) }}>
               <Page ref={this.page} meta={meta} token={token} readOnly={readOnly} theme={theme} builds={builds}
                     split={this.inPane || pane !== null} onSplit={this.inPane ? this.onUnsplit : this.onSplit}
                     onBuild={this.onBuild} onHeader={this.onHeader} shutHeader={this.shutHeader}
                     onRename={this.onRename} />
             </div>
             {pane !== null && (
-              <iframe ref={this.paneFrame} name={PANE_NAME} src={pane} title="Second view" style={css(PANE_FRAME)} />
+              <div style={css(DIVIDER)} onPointerDown={this.onDividerDown} onPointerMove={this.onDividerMove}
+                   onPointerUp={this.onDividerUp} onLostPointerCapture={this.onDividerUp}>
+                <div style={css(DIVIDER_GRIP)} />
+              </div>
+            )}
+            {pane !== null && (
+              <iframe ref={this.paneFrame} name={PANE_NAME} src={pane} title="Second view"
+                      style={{ ...css(PANE_FRAME), flex: flexOf(1 - share) }} />
             )}
           </div>
           {rename && (
