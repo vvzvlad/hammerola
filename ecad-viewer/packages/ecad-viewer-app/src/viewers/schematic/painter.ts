@@ -413,15 +413,14 @@ class ImagePainter extends SchematicItemPainter {
 class PropertyPainter extends SchematicItemPainter {
     classes = [schematic_items.Property];
 
-    layers_for(item: schematic_items.Property) {
-        // A field carrying an embedded hyperlink is painted separately (see
-        // SchematicPainter.items_for) so it gets its own pick bbox; nested
-        // field painting merges into the parent symbol's bbox and the link
-        // would be unreachable. It only needs the invisible interactive
-        // layer for that.
-        return item.hyperlink
-            ? [LayerNames.interactive]
-            : [LayerNames.symbol_field, LayerNames.interactive];
+    layers_for(_item: schematic_items.Property) {
+        // A symbol field is painted on its own only to measure its box for
+        // the symbol's frames (see SchematicPainter.items_for and
+        // symbol-frames.ts), so it only needs the invisible interactive
+        // layer. Its text is drawn nested through the symbol on the field
+        // layer, where the symbol's painter has the symbol's placement and
+        // context at hand.
+        return [LayerNames.interactive];
     }
     paint(layer: ViewLayer, p: schematic_items.Property) {
         // KiCad stores property visibility on the property itself.  The text
@@ -462,15 +461,40 @@ class PropertyPainter extends SchematicItemPainter {
         }
 
         const parent = p.parent as schematic_items.SchematicSymbol;
-        // Painting a field through its symbol sets the current transform;
-        // painting it standalone (a pick-target pass for linked fields)
-        // resolves the placement from the field's owning symbol instead.
-        const transform =
-            this.view_painter.current_symbol_transform ??
-            (p.parent instanceof schematic_items.SchematicSymbol
-                ? get_symbol_transform(p.parent)
-                : undefined);
-        const matrix = transform?.matrix ?? Matrix3.identity();
+        // Painted through its symbol, the symbol's painter has set the
+        // current symbol; painted on its own to be measured, the field sets
+        // the same state for its owning symbol, so the shown text, the unit
+        // suffix and the placement match the nested paint.
+        const standalone =
+            !this.view_painter.current_symbol &&
+            parent instanceof schematic_items.SchematicSymbol;
+        if (standalone) {
+            this.view_painter.current_symbol = parent;
+            this.view_painter.current_instance_context =
+                this.view_painter.context_for_symbol(parent);
+            this.view_painter.current_symbol_transform =
+                get_symbol_transform(parent);
+        }
+        try {
+            this.#paint_field(layer, p, parent, color);
+        } finally {
+            if (standalone) {
+                this.view_painter.current_symbol = undefined;
+                this.view_painter.current_instance_context = undefined;
+                this.view_painter.current_symbol_transform = undefined;
+            }
+        }
+    }
+
+    #paint_field(
+        layer: ViewLayer,
+        p: schematic_items.Property,
+        parent: schematic_items.SchematicSymbol,
+        color: Color,
+    ) {
+        const matrix =
+            this.view_painter.current_symbol_transform?.matrix ??
+            Matrix3.identity();
 
         let text =
             this.view_painter.active_instance_context?.shown_property_text(p) ??
@@ -894,15 +918,13 @@ export class SchematicPainter extends BaseSchematicPainter {
             return;
         }
 
-        // Symbol fields carrying embedded hyperlinks need a paint pass of
-        // their own: nested field painting merges into the parent symbol's
-        // bbox, so a link's hit box would never be recorded. Only visible
-        // ones — a hidden field has nothing to click.
+        // Every visible symbol field is painted once more on its own, to
+        // record its box for the symbol's frames (symbol-frames.ts): the box
+        // of the symbol's nested field painting merges all fields into one.
+        // A hidden field has nothing to measure.
         for (const symbol of document.symbols.values()) {
             for (const property of symbol.properties.values()) {
-                if (property.hyperlink && !property.hide) {
-                    yield property;
-                }
+                if (!property.hide) yield property;
             }
         }
     }

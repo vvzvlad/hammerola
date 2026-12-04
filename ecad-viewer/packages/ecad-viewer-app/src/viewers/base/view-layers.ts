@@ -428,14 +428,6 @@ export class ViewLayerSet implements IDisposable {
         }
     }
 
-    *query_point_in_order(p: Vec2) {
-        for (const layer of this.interactive_items_in_order()) {
-            for (const bbox of layer.query_point(p)) {
-                yield { layer, bbox };
-            }
-        }
-    }
-
     /**
      * @yields painted bboxes for the given item. Diff navigation must remain
      * exact even when an item's board layer is currently hidden; visibility

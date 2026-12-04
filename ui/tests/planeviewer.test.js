@@ -60,8 +60,9 @@ const scene = (key) => ({
   bounds: new BBox(0, 0, 297, 210),
   item_at: (point) => {
     const [bbox, item] = ITEMS[key].find(([box]) => box.contains_point(point)) ?? [null, null]
-    return { item, bbox }
+    return { item, bbox, frames: bbox ? [bbox] : [] }
   },
+  item_frames: () => undefined,
   item_bbox: (uuid) => ITEMS[key].find(([, item]) => item.uuid === uuid)?.[0],
   item_box: () => undefined,
   render_into() {},

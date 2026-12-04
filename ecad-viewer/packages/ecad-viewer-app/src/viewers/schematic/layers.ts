@@ -88,9 +88,11 @@ export class LayerSet extends BaseLayerSet {
         yield this.by_name(LayerNames.symbol_pin)!;
         yield this.by_name(LayerNames.label)!;
         yield this.by_name(LayerNames.erc)!;
-        // Field text (Reference, Value, Datasheet, ...) sits on top of its
-        // symbol, so fields win over the symbol body underneath. Hyperlinked
-        // fields are click targets; this also makes plain field text pickable.
+        // Where SchematicViewer.find_item tries the symbol frames, so a
+        // symbol's fields and body win over sheets and notes beneath them;
+        // wires, pins, labels and ERC marks are asked before. The boxes the
+        // field and interactive layers record for a symbol and its fields
+        // are never the pick: a symbol's field box is the union of its fields.
         yield this.by_name(LayerNames.symbol_field)!;
         yield this.by_name(LayerNames.interactive)!;
     }
