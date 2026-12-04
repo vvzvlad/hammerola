@@ -70,7 +70,13 @@ export interface SchematicPageView {
     name: string;
     page: SchematicInsetPage;
     /** The item at a point of this page (sheet coordinates), as a click finds it. */
-    item_at(point: Vec2): { item: unknown; bbox: BBox | null };
+    item_at(point: Vec2): {
+        item: unknown;
+        bbox: BBox | null;
+        frames: readonly BBox[];
+    };
+    /** The frames a part is outlined with, by its uuid. */
+    item_frames(uuid: string): readonly BBox[] | undefined;
     /** Join this page's local labels named `name` (null clears). */
     show_local_trace(name: string | null): void;
     local_trace(): string | null;
@@ -199,11 +205,8 @@ export class SchematicInsetProvider implements InsetProvider {
             key: page.key,
             name: page.name,
             page,
-            item_at: (point) =>
-                scene.viewer.find_item(point) as {
-                    item: unknown;
-                    bbox: BBox | null;
-                },
+            item_at: (point) => scene.viewer.find_item(point),
+            item_frames: (uuid) => scene.viewer.item_frames(uuid),
             show_local_trace: (name) => scene.viewer.show_local_trace(name),
             local_trace: () => scene.viewer.local_trace,
             bounds: renderer.scene_bbox,
@@ -264,11 +267,7 @@ export class SchematicInsetProvider implements InsetProvider {
         const key = this.#targets.get(target);
         const scene = key ? this.#scenes.get(key) : undefined;
         if (!scene?.viewer.document) return null;
-        // find_item's inferred type narrows `item` to null; it is any item.
-        const { item, bbox } = scene.viewer.find_item(world) as {
-            item: unknown;
-            bbox: BBox | null;
-        };
+        const { item, bbox } = scene.viewer.find_item(world);
         if (!(item instanceof PinInstance) || !item.number.trim()) return null;
         const context = scene.page.context;
         return {

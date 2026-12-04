@@ -27,8 +27,10 @@ import {
     KicadSch,
     Label,
     PinInstance,
+    Property,
     SchematicInstanceContext,
     SchematicSheet,
+    SchematicSymbol,
 } from "../../kicad/schematic";
 import { DocumentViewer } from "../base/document-viewer";
 import {
@@ -43,6 +45,7 @@ import { ViewerType } from "../base/viewer";
 import { LayerNames, LayerSet } from "./layers";
 import { SchematicPainter, sheet_body_bbox } from "./painter";
 import { render_schematic_view } from "./schematic-view";
+import { symbol_frames, type SymbolFrames } from "./symbol-frames";
 import { apply_schematic_render_defaults } from "./render-state";
 import type {
     EcadOverlayAnchor,
@@ -95,14 +98,22 @@ export class SchematicViewer extends DocumentViewer<
 > {
     static InterActiveBBoxLineWidth = 0.265;
 
-    #selected_bbox: BBox | null = null;
+    #selected_frames: readonly BBox[] | null = null;
     #last_probe: PinInstance | null = null;
-    // The bbox the overlay highlight was last built for. `find_item` hands back
-    // the recorded BBox instance straight out of `layer.bboxes`, and
+    // The bbox the overlay highlight was last built for. `find_item` hands
+    // back one BBox instance per outlined thing: a recorded box straight out of
+    // `layer.bboxes`, or a frame cached in `#frames` for the current paint
+    // (a sheet, outlined by a fresh body box each time, is the exception).
     // DocumentPainter.paint_layer assigns a fresh Map of fresh BBoxes on every
-    // paint, so identity is stable between repaints and a repaint invalidates
-    // this for free.
+    // paint and `#frames` is rebuilt with it, so identity is stable between
+    // repaints and a repaint invalidates this for free.
     #last_hover_bbox: BBox | null = null;
+    // The frames of every painted symbol, built for the interactive layer's
+    // `bboxes` Map they were measured from.
+    #frames: {
+        bboxes: Map<unknown, BBox>;
+        by_symbol: Map<SchematicSymbol, SymbolFrames>;
+    } | null = null;
     #instance_context?: SchematicInstanceContext;
 
     /**
@@ -213,23 +224,85 @@ export class SchematicViewer extends DocumentViewer<
         return render_schematic_view(this, target, camera);
     }
 
-    find_item(pos: Vec2) {
-        let selected: BBox | null = null;
-        const items = this.layers.query_point_in_order(pos);
-        for (const it of items) {
-            if (it.bbox.context) {
-                selected = selection_box(it.bbox.context, it.bbox);
-                return {
-                    item: it.bbox.context,
-                    bbox: selected,
-                };
+    /**
+     * What is under the pointer, and the boxes to outline for it. A symbol is
+     * picked within its frames (`symbol_frames`) instead of the layers' own
+     * boxes for it, which are never picked: they are far larger than what is
+     * drawn there, its field layer box spanning every field and its
+     * interactive layer box the gaps too.
+     * A field with a hyperlink is picked as itself, the one thing a click on
+     * it follows.
+     */
+    find_item(pos: Vec2): {
+        item: any;
+        bbox: BBox | null;
+        frames: readonly BBox[];
+    } {
+        for (const layer of this.layers.interactive_items_in_order()) {
+            if (layer.name === LayerNames.symbol_field) {
+                const hit = this.#symbol_hit(pos);
+                if (hit) return hit;
+            }
+            for (const bbox of layer.query_point(pos)) {
+                const item = bbox.context;
+                if (!item || is_symbol_part(item)) continue;
+                const selected = selection_box(item, bbox);
+                return { item, bbox: selected, frames: [selected] };
             }
         }
 
-        return {
-            item: null,
-            bbox: null,
-        };
+        return { item: null, bbox: null, frames: [] };
+    }
+
+    /** The symbol or linked field whose frame holds `pos`, if any. */
+    #symbol_hit(pos: Vec2) {
+        const frames = [...this.#symbol_frames().values()];
+        for (const f of frames) {
+            const field = f.linked.find((l) => l.box.contains_point(pos));
+            if (field)
+                return {
+                    item: field.property,
+                    bbox: field.box,
+                    frames: [field.box],
+                };
+        }
+        for (const f of frames) {
+            if (f.fields.some((field) => field.box.contains_point(pos)))
+                return { item: f.symbol, bbox: f.main, frames: f.all };
+        }
+        for (const f of frames) {
+            if (f.main.contains_point(pos))
+                return { item: f.symbol, bbox: f.main, frames: f.all };
+        }
+        return null;
+    }
+
+    /** The frames of every painted symbol, measured once per paint. */
+    #symbol_frames() {
+        const bboxes = this.layers.by_name(LayerNames.interactive)!.bboxes;
+        if (this.#frames?.bboxes !== bboxes) {
+            const by_symbol = new Map<SchematicSymbol, SymbolFrames>();
+            for (const symbol of this.schematic.symbols.values()) {
+                const frames = symbol_frames(
+                    this.layers,
+                    symbol,
+                    this.#unit_pins(symbol),
+                );
+                if (frames) by_symbol.set(symbol, frames);
+            }
+            this.#frames = { bboxes, by_symbol };
+        }
+        return this.#frames.by_symbol;
+    }
+
+    /** The frames a symbol is outlined with, by its uuid. */
+    item_frames(uuid: string): readonly BBox[] | undefined {
+        const symbol = this.schematic.symbols.get(uuid);
+        return symbol && this.#symbol_frames().get(symbol)?.all;
+    }
+
+    #unit_pins(symbol: SchematicSymbol) {
+        return this.#instance_context?.unit_pins(symbol) ?? symbol.unit_pins;
     }
 
     override on_click(pos: Vec2, event?: MouseEvent): void {
@@ -309,7 +382,7 @@ export class SchematicViewer extends DocumentViewer<
                 }),
             );
         }
-        this.paint_selected(ct.bbox);
+        this.paint_selected(ct.frames);
     }
     override on_dblclick(pos: Vec2): void {
         const ct = this.find_item(pos);
@@ -328,7 +401,7 @@ export class SchematicViewer extends DocumentViewer<
         }
 
         if (!ct.item) return;
-        this.paint_selected(ct.bbox);
+        this.paint_selected(ct.frames);
         const uuid = (ct.item as { uuid?: string }).uuid;
         if (uuid) this.zoom_fit_item(uuid);
         this.dispatchEvent(
@@ -484,8 +557,7 @@ export class SchematicViewer extends DocumentViewer<
     #index_pins() {
         const pins = new Map<string, PinInstance>();
         for (const symbol of this.schematic.symbols.values())
-            for (const pin of this.#instance_context?.unit_pins(symbol) ??
-                symbol.unit_pins)
+            for (const pin of this.#unit_pins(symbol))
                 if (pin.uuid) pins.set(pin.uuid, pin);
         return pins;
     }
@@ -516,17 +588,19 @@ export class SchematicViewer extends DocumentViewer<
 
         layer.clear();
 
-        if (it.bbox) {
+        if (it.frames.length) {
             const color = Color.cyan;
             this.renderer.start_layer(layer.name);
 
-            this.renderer.line(
-                Polyline.from_BBox(
-                    it.bbox,
-                    SchematicViewer.InterActiveBBoxLineWidth,
-                    color,
-                ),
-            );
+            for (const frame of it.frames) {
+                this.renderer.line(
+                    Polyline.from_BBox(
+                        frame,
+                        SchematicViewer.InterActiveBBoxLineWidth,
+                        color,
+                    ),
+                );
+            }
 
             layer.graphics = this.renderer.end_layer();
 
@@ -603,9 +677,7 @@ export class SchematicViewer extends DocumentViewer<
     protected override probe_bounds(index: string): BBox[] {
         const matches: BBox[] = [];
         for (const symbol of this.schematic.symbols.values()) {
-            const pins =
-                this.instance_context?.unit_pins(symbol) ?? symbol.unit_pins;
-            for (const pin of pins) {
+            for (const pin of this.#unit_pins(symbol)) {
                 if (pin.index !== index) continue;
                 const [painted] = this.layers.query_item_bboxes(pin);
                 if (painted) matches.push(painted);
@@ -707,14 +779,14 @@ export class SchematicViewer extends DocumentViewer<
         if (bbox) {
             this.viewport.camera.bbox = bbox.grow(20);
             this.draw();
-            this.paint_selected(bbox);
+            this.paint_selected((!sheet && this.item_frames(uuid)) || [bbox]);
         }
     }
 
     public override set_active(active: boolean) {
         super.set_active(active);
-        if (active && this.#selected_bbox) {
-            this.paint_selected(this.#selected_bbox);
+        if (active && this.#selected_frames) {
+            this.paint_selected(this.#selected_frames);
         }
     }
 
@@ -731,25 +803,27 @@ export class SchematicViewer extends DocumentViewer<
         return new LayerSet(this.theme);
     }
 
-    protected paint_selected(selected: BBox | null) {
-        this.#selected_bbox = selected;
+    protected paint_selected(selected: readonly BBox[] | null) {
+        this.#selected_frames = selected;
         const layer = this.layers.selection_bg;
 
         layer.clear();
 
-        if (selected) {
+        if (selected?.length) {
             const color = new Color(0.1, 0.2, 1, 0.2);
             this.renderer.start_layer(layer.name);
 
-            this.renderer.line(
-                Polyline.from_BBox(
-                    selected,
-                    SchematicViewer.InterActiveBBoxLineWidth,
-                    color,
-                ),
-            );
+            for (const frame of selected) {
+                this.renderer.line(
+                    Polyline.from_BBox(
+                        frame,
+                        SchematicViewer.InterActiveBBoxLineWidth,
+                        color,
+                    ),
+                );
 
-            this.renderer.polygon(Polygon.from_BBox(selected, color));
+                this.renderer.polygon(Polygon.from_BBox(frame, color));
+            }
 
             layer.graphics = this.renderer.end_layer();
 
@@ -771,4 +845,15 @@ export class SchematicViewer extends DocumentViewer<
  */
 function selection_box(item: unknown, recorded: BBox): BBox {
     return item instanceof SchematicSheet ? sheet_body_bbox(item) : recorded;
+}
+
+/**
+ * A symbol, or one of its fields: picked through `symbol_frames`, never by
+ * the box a layer recorded for it.
+ */
+function is_symbol_part(item: unknown): boolean {
+    return (
+        item instanceof SchematicSymbol ||
+        (item instanceof Property && item.parent instanceof SchematicSymbol)
+    );
 }

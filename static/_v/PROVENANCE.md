@@ -211,7 +211,7 @@ the edits the only difference between Prism's viewer and ours:
 | File | sha256 |
 | --- | --- |
 | `ecad-viewer.js` built without our edits, and Prism's | `679cf37da9a742ea36449f53c644a4e9e1aa0dd50a90f94ac00dfd3e1e8b44da` |
-| `ecad-viewer.js` as committed | `9b960c3188df776fbc3e5f67e6d4a6753aaabc677b1f11f7b60bbe19f42ed8ab` |
+| `ecad-viewer.js` as committed | `d8078b480cbc1c4a53fa3ac656f5700e6fb1958be74249d4a754eb1d23ceffff` |
 | `parser.worker.js` built without our edits, and Prism's | `4db7d8e5ef8d705bc9d2fe19fd6619d8e0fc27a833027dd08b1bdc76e22a7f1f` |
 | `parser.worker.js` as committed (edit 16 reaches it) | `594b1b7afb55d7ec1a173ef0168e846c6c22d337a68a1a970380e1360d3bd8c3` |
 | `ecad-viewer-LICENSE.md` | `8a8fc30b7593ddc63132baa9e58c1d09464aa434f3c5ed5166a52800de6208b3` |
@@ -237,7 +237,7 @@ builds into a `blob:` URL.
 
 ### Our edits
 
-Nineteen, numbered 1 to 22 without 9, 11 and 13, in the TypeScript of
+Twenty, numbered 1 to 23 without 9, 11 and 13, in the TypeScript of
 `packages/ecad-viewer-app/src/` and, for edit 16, of
 `packages/kicad-parser/src/`, each with its reason in a comment at the spot.
 Edit 6 is checked by `ui/tests/schematicpins.test.js`, which reads sheets
@@ -253,6 +253,7 @@ comments' places and the title block's path of edit 21 by
 double-click by `ui/tests/planeviewer.test.js`, its frame counter's arithmetic
 by `ui/tests/framemeter.test.js`, the glide of edit 22 by
 `ui/tests/cameraglide.test.js` and, on the plane, `ui/tests/planeviewer.test.js`,
+the frames of edit 23 and what they pick by `ui/tests/schematicpick.test.js`,
 the text of edit 10 by
 `ui/tests/intersheetrefs.test.js`, the arithmetic of edit 2 by
 `ui/tests/wheelgesture.test.js` and its touch pinch by
@@ -260,7 +261,7 @@ the text of edit 10 by
 code and what its element hands the page, checked in a browser; what keeps them
 is that they live in the source the files are built from. Built without
 minifying, the bundles of this tree and the fork's at `acce697` differ in these
-nineteen places and the comments beside them.
+twenty places and the comments beside them.
 
 **1. A selected footprint is outlined, not filled over.** `paint_footprint` in
 `viewers/board/painter.ts` painted the whole footprint into the selection mask
@@ -630,6 +631,27 @@ built keeps the flag for when it is. Without `glide` nothing changes. Checked by
 the glide and the plane's use of it, not that the board's designator and net
 branches still pass `glide`.
 
+**23. A schematic part is outlined and picked by its own frames.** A click or
+hover on a part outlined the box `find_item` took from the first layer that
+caught the pointer: the field layer's box of a part is only its fields, so a
+click inside the rectangle its reference and value span outlined the text and
+left the body out, and the interactive layer's box (body and every field) took
+in whatever lay between the body and a field placed far from it. A part now has
+a main frame, its body with its pin names and numbers and the fields lying
+within 2.54 mm of them, and a frame of its own for every other visible field,
+each 0.5 mm larger than what it holds (`symbol_frames` in
+`viewers/schematic/symbol-frames.ts`). `find_item`
+(`viewers/schematic/viewer.ts`) picks a part within those frames alone, where
+the field layer stands in the order: a linked field first (its link opens), a
+separate field next (it picks its own part over a neighbour's body), a main
+frame last; it returns the frames, and hover, selection, `zoom_fit_item`, the
+plane (`plane-viewer.ts`) and the insets' page views draw every one of them. For
+the field boxes every visible field of a part is also painted on its own on the
+interactive layer, with its part's placement and instance set
+(`PropertyPainter`, `SchematicPainter.items_for` in `viewers/schematic/painter.ts`).
+The boxes `get_item_bbox` returns for zooming, overlays and net highlighting are
+unchanged. Checked by `ui/tests/schematicpick.test.js`.
+
 ### Upgrading it
 
 Take the new commit of the fork into `ecad-viewer/` by the list above, build it
@@ -639,9 +661,9 @@ from that commit, if it does; then re-apply the edits (a `git diff` of
 the three build files), run `make ecad` and the JS suite — `schematicpins.test.js`,
 `areaitems.test.js`, `intersheetrefs.test.js`, `boardoutline.test.js`,
 `kicad5board.test.js`, `boardcopper.test.js`, `boardpicture.test.js`,
-`worldview.test.js`, `plane.test.js`, `planeviewer.test.js` and
-`framemeter.test.js` and `cameraglide.test.js` fail if edit 6,
-7, 10, 14 and 15, 16, 18, 19, 20, 21 or 22 was lost (`wheelgesture.test.js` checks the
+`worldview.test.js`, `plane.test.js`, `planeviewer.test.js`,
+`framemeter.test.js`, `cameraglide.test.js` and `schematicpick.test.js` fail if
+edit 6, 7, 10, 14 and 15, 16, 18, 19, 20, 21, 22 or 23 was lost (`wheelgesture.test.js` checks the
 arithmetic of edit 2, not that `MoveAndZoom` and the inset panel still call it;
 `kicadpinch.test.js` checks its touch pinch) —
 update this section and the hashes, and commit the

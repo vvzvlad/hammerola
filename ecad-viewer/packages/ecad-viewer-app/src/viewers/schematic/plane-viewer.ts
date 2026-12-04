@@ -104,8 +104,10 @@ interface PlaneHit {
     /** The point in the sheet's own coordinates. */
     local: Vec2;
     item: unknown;
-    /** The item's box on its sheet, as a click outlines it. */
+    /** The item's box on its sheet, as hover compares it. */
     bbox: BBox | null;
+    /** The boxes on its sheet a click outlines for it. */
+    frames: readonly BBox[];
 }
 
 /** A frame around an item is this much (mm) larger than the item. */
@@ -126,8 +128,12 @@ export class PlaneViewer extends Viewer {
     #nets: readonly SchematicNetMembers[] = [];
     #chains = new Chains();
     #tokens: Tokens | null = null;
-    #hover: { sheet: PlaneSheet; box: BBox } | null = null;
-    #selected: { sheet: PlaneSheet; box: BBox } | null = null;
+    #hover: {
+        sheet: PlaneSheet;
+        box: BBox;
+        frames: readonly BBox[];
+    } | null = null;
+    #selected: { sheet: PlaneSheet; frames: readonly BBox[] } | null = null;
     #probe: PinInstance | null = null;
     /** A cross-probe waiting for its sheet's scene. */
     #pending: { key: string; run: () => void } | null = null;
@@ -414,7 +420,12 @@ export class PlaneViewer extends Viewer {
                 ? sheet_body_bbox(symbol)
                 : sheet.view.item_bbox(uuid);
             if (box) {
-                this.#frame_item(sheet, box, glide);
+                this.#frame_item(
+                    sheet,
+                    box,
+                    glide,
+                    symbol ? undefined : sheet.view.item_frames(uuid),
+                );
                 return true;
             }
         }
@@ -422,11 +433,17 @@ export class PlaneViewer extends Viewer {
     }
 
     /**
-     * Select `box` of `sheet` and put the camera on it: fitted to it, or with
-     * `glide` gliding to its middle at the zoom it has.
+     * Select `frames` of `sheet` (`box` alone by default) and put the camera
+     * on `box`: fitted to it, or with `glide` gliding to its middle at the
+     * zoom it has.
      */
-    #frame_item(sheet: PlaneSheet, box: BBox, glide = false) {
-        this.#selected = { sheet, box };
+    #frame_item(
+        sheet: PlaneSheet,
+        box: BBox,
+        glide = false,
+        frames: readonly BBox[] = [box],
+    ) {
+        this.#selected = { sheet, frames };
         const camera = this.viewport?.camera;
         if (camera && glide) {
             const at = box.center.add(sheet.offset);
@@ -526,8 +543,18 @@ export class PlaneViewer extends Viewer {
         const sheet = slot_at(this.#sheets, pos);
         if (!sheet) return null;
         const local = pos.sub(sheet.offset);
-        const found = sheet.view?.item_at(local) ?? { item: null, bbox: null };
-        return { sheet, local, item: found.item, bbox: found.bbox };
+        const found = sheet.view?.item_at(local) ?? {
+            item: null,
+            bbox: null,
+            frames: [],
+        };
+        return {
+            sheet,
+            local,
+            item: found.item,
+            bbox: found.bbox,
+            frames: found.frames,
+        };
     }
 
     override on_hover(pos: Vec2) {
@@ -544,7 +571,8 @@ export class PlaneViewer extends Viewer {
             this.canvas.style.cursor = cursor;
         const box = hit?.bbox ?? null;
         if (box === (this.#hover?.box ?? null)) return;
-        this.#hover = hit && box ? { sheet: hit.sheet, box } : null;
+        this.#hover =
+            hit && box ? { sheet: hit.sheet, box, frames: hit.frames } : null;
         this.draw();
     }
 
@@ -654,7 +682,9 @@ export class PlaneViewer extends Viewer {
             );
         }
         this.#selected =
-            hit && item && hit.bbox ? { sheet: hit.sheet, box: hit.bbox } : null;
+            hit && item && hit.bbox
+                ? { sheet: hit.sheet, frames: hit.frames }
+                : null;
         this.draw();
     }
 
@@ -699,7 +729,14 @@ export class PlaneViewer extends Viewer {
             const box =
                 (uuid ? hit.sheet.view.item_bbox(uuid) : undefined) ??
                 hit.bbox;
-            if (box) this.#frame_item(hit.sheet, box);
+            if (box)
+                this.#frame_item(
+                    hit.sheet,
+                    box,
+                    false,
+                    (uuid ? hit.sheet.view.item_frames(uuid) : undefined) ??
+                        hit.frames,
+                );
             return;
         }
         // Anything else, a wire, text, blank paper or the space between
@@ -842,18 +879,16 @@ export class PlaneViewer extends Viewer {
         }
 
         if (this.#selected)
-            paint_selection(
-                ctx,
-                this.#screen_box(
-                    this.#selected.sheet,
-                    this.#selected.box,
-                    matrix,
-                ),
-            );
+            for (const frame of this.#selected.frames)
+                paint_selection(
+                    ctx,
+                    this.#screen_box(this.#selected.sheet, frame, matrix),
+                );
         if (this.#hover)
-            paint_hover(
-                ctx,
-                this.#screen_box(this.#hover.sheet, this.#hover.box, matrix),
-            );
+            for (const frame of this.#hover.frames)
+                paint_hover(
+                    ctx,
+                    this.#screen_box(this.#hover.sheet, frame, matrix),
+                );
     }
 }
