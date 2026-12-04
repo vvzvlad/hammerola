@@ -125,7 +125,8 @@ def parts():
   half on the board; the copper round a drill stays), with the plating of every open
   plated hole as its wall (half a wall in a half-hole on the edge), `<prefix>_parts_<rrggbb>`, the fitted parts as meshes merged
   by colour rounded to 16 levels a channel (the key names the rounded colour), and
-  `<prefix>_solder`, the solder of the fitted parts in solder grey: a fillet on each SMD
+  `<prefix>_solder` (a board loaded with `solder=True`, below), the solder of the fitted
+  parts in solder grey: a fillet on each SMD
   pad with paste, from the pad's edge up to where the part's lead or end cap stands on
   it, and a ring round each through-hole pin on the side it comes out of; these are
   kind `mock`, which no gate sees. Everything is already moved by `at`; to show the
@@ -150,7 +151,9 @@ def parts():
   axis board B lands turned 180° with only pin 1 in place. Check it in `checks()`, not on
   the picture: for every pad number of J1, its pad and P1's, both moved into the model's
   frame, share x and y.
-- **`AMP.solder`** is that solder by reference, `{"U1": (vertices, faces, normals)}` in
+- **`kicadboard.load(path, solder=True)`** draws the solder; without it `AMP.solder` is
+  empty and there is no `<prefix>_solder`, and the build spends nothing on it.
+  **`AMP.solder`** is that solder by reference, `{"U1": (vertices, faces, normals)}` in
   the board's frame, and `<prefix>_solder` is drawn from it. To leave a part's solder
   out (a part the model draws itself) or to move it with its part, give `records` a
   board with another `solder`: `dataclasses.replace(AMP, solder={ref: mesh for ref,
@@ -163,6 +166,6 @@ def parts():
   under `${KIPRJMOD}`. The hub's KiCad service gets the board, its `.kicad_pro` and
   those project models, nothing else of the project.
 - **A load costs the build about a minute on a dense board** (dionis, 309 footprints
-  with tracks and pours: 48 s of export), and the solder adds its own seconds (14 s for
-  the 1249 pads of Wiren Board 8's main board); the check workers reuse the build's
+  with tracks and pours: 48 s of export), and the solder, when asked for, adds its own
+  seconds (14 s for the 1249 pads of Wiren Board 8's main board); the check workers reuse the build's
   exports.
