@@ -27,6 +27,7 @@
     `clear_selection` drop the wait.
 */
 
+import { glide_camera } from "../../base/camera-glide";
 import { BBox, Matrix3, Vec2 } from "../../base/math";
 import type { Renderer } from "../../graphics";
 import { Canvas2DRenderer } from "../../graphics/canvas2d";
@@ -375,11 +376,8 @@ export class PlaneViewer extends Viewer {
         );
         if (Number.isFinite(whole) && camera.zoom < whole) camera.zoom = whole;
         const at = new Vec2(x, y).add(sheet.offset);
-        const centre = camera.fit_viewport_center;
-        camera.center.set(
-            at.x + (camera.viewport_size.x / 2 - centre.x) / camera.zoom,
-            at.y + (camera.viewport_size.y / 2 - centre.y) / camera.zoom,
-        );
+        const centre = camera.center_for(at);
+        camera.center.set(centre.x, centre.y);
         this.notify_viewport_change();
         this.draw();
         return true;
@@ -389,15 +387,23 @@ export class PlaneViewer extends Viewer {
      * Frame and select the first of `uuids` found on the sheet `key`, as a
      * double-click on a part does; a sheet symbol is framed by its body. A
      * sheet whose scene is still being built is waited for; one whose scene
-     * failed is shown whole. False when none of them is on the sheet.
+     * failed is shown whole. With `glide` the zoom stays and the camera glides
+     * to the item. False when none of them is on the sheet.
      */
-    show_item(key: string, uuids: readonly string[]): boolean {
+    show_item(
+        key: string,
+        uuids: readonly string[],
+        glide = false,
+    ): boolean {
         const sheet = this.sheet(key);
         if (!sheet) return false;
         this.#pending = null;
         if (!sheet.view) {
             if (sheet.error) return this.show_sheet(key);
-            this.#pending = { key, run: () => this.show_item(key, uuids) };
+            this.#pending = {
+                key,
+                run: () => this.show_item(key, uuids, glide),
+            };
             return true;
         }
         for (const uuid of uuids) {
@@ -408,18 +414,29 @@ export class PlaneViewer extends Viewer {
                 ? sheet_body_bbox(symbol)
                 : sheet.view.item_bbox(uuid);
             if (box) {
-                this.#frame_item(sheet, box);
+                this.#frame_item(sheet, box, glide);
                 return true;
             }
         }
         return false;
     }
 
-    /** Select `box` of `sheet` and put the camera on it. */
-    #frame_item(sheet: PlaneSheet, box: BBox) {
+    /**
+     * Select `box` of `sheet` and put the camera on it: fitted to it, or with
+     * `glide` gliding to its middle at the zoom it has.
+     */
+    #frame_item(sheet: PlaneSheet, box: BBox, glide = false) {
         this.#selected = { sheet, box };
         const camera = this.viewport?.camera;
-        if (camera) {
+        if (camera && glide) {
+            const at = box.center.add(sheet.offset);
+            glide_camera(
+                camera,
+                at,
+                () => this.draw(),
+                () => this.notify_viewport_change(),
+            );
+        } else if (camera) {
             camera.bbox = new BBox(
                 box.x + sheet.offset.x,
                 box.y + sheet.offset.y,

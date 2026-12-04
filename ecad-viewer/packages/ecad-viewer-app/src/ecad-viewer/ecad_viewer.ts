@@ -1,3 +1,4 @@
+import { glide_camera } from "../base/camera-glide";
 import { later } from "../base/async";
 import { traceable_uuid, type NetInstancePage } from "./net-tracking";
 import type { SchematicNetMembers } from "../viewers/schematic/net-highlight";
@@ -2524,7 +2525,7 @@ export class ECadViewer extends KCUIElement implements InputContainer {
                     if (net_code !== undefined) {
                         // A cross-probe is a replace-of-one; tell the host so
                         // a multi-net collection can follow.
-                        board_viewer.focus_net(net_code, false);
+                        board_viewer.focus_net(net_code, false, request.glide);
                         this.#emit_highlight_change("crossprobe");
                         return true;
                     }
@@ -2542,10 +2543,18 @@ export class ECadViewer extends KCUIElement implements InputContainer {
                         board_viewer.highlight_fp(footprint);
                         if (request.mode !== "hover") {
                             const bounds = footprint.bbox;
-                            board_viewer.viewport.camera.bbox = bounds.grow(
-                                Math.max(bounds.w * 0.8, 4),
-                                Math.max(bounds.h * 0.8, 4),
-                            );
+                            if (request.glide) {
+                                glide_camera(
+                                    board_viewer.viewport.camera,
+                                    bounds.center,
+                                    () => board_viewer.draw(),
+                                );
+                            } else {
+                                board_viewer.viewport.camera.bbox = bounds.grow(
+                                    Math.max(bounds.w * 0.8, 4),
+                                    Math.max(bounds.h * 0.8, 4),
+                                );
+                            }
                         }
                         board_viewer.draw();
                         return true;
@@ -2586,12 +2595,8 @@ export class ECadViewer extends KCUIElement implements InputContainer {
         const moveCamera = (viewer: any) => {
             if (viewer?.viewport?.camera) {
                 const camera = viewer.viewport.camera;
-                const safeCenter = camera.fit_viewport_center;
-                const viewport = camera.viewport_size;
-                camera.center.set(
-                    pos.x + (viewport.x / 2 - safeCenter.x) / camera.zoom,
-                    pos.y + (viewport.y / 2 - safeCenter.y) / camera.zoom,
-                );
+                const center = camera.center_for(pos);
+                camera.center.set(center.x, center.y);
                 viewer.draw();
             }
         };
@@ -4402,7 +4407,11 @@ export class ECadViewer extends KCUIElement implements InputContainer {
             );
             if (by_ref?.uuid) candidates.push(by_ref.uuid);
         }
-        return plane.show_item(target.project_path, candidates);
+        return plane.show_item(
+            target.project_path,
+            candidates,
+            request.glide,
+        );
     }
     get has_3d() {
         return this.#project.has_boards || this.#project.has_3d;

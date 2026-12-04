@@ -211,7 +211,7 @@ the edits the only difference between Prism's viewer and ours:
 | File | sha256 |
 | --- | --- |
 | `ecad-viewer.js` built without our edits, and Prism's | `679cf37da9a742ea36449f53c644a4e9e1aa0dd50a90f94ac00dfd3e1e8b44da` |
-| `ecad-viewer.js` as committed | `8a9ec5c4bce6289f72bab22c74d9745ee7a1d168485f4227f57a3d80b4360d0d` |
+| `ecad-viewer.js` as committed | `9b960c3188df776fbc3e5f67e6d4a6753aaabc677b1f11f7b60bbe19f42ed8ab` |
 | `parser.worker.js` built without our edits, and Prism's | `4db7d8e5ef8d705bc9d2fe19fd6619d8e0fc27a833027dd08b1bdc76e22a7f1f` |
 | `parser.worker.js` as committed (edit 16 reaches it) | `594b1b7afb55d7ec1a173ef0168e846c6c22d337a68a1a970380e1360d3bd8c3` |
 | `ecad-viewer-LICENSE.md` | `8a8fc30b7593ddc63132baa9e58c1d09464aa434f3c5ed5166a52800de6208b3` |
@@ -237,7 +237,7 @@ builds into a `blob:` URL.
 
 ### Our edits
 
-Eighteen, numbered 1 to 21 without 9, 11 and 13, in the TypeScript of
+Nineteen, numbered 1 to 22 without 9, 11 and 13, in the TypeScript of
 `packages/ecad-viewer-app/src/` and, for edit 16, of
 `packages/kicad-parser/src/`, each with its reason in a comment at the spot.
 Edit 6 is checked by `ui/tests/schematicpins.test.js`, which reads sheets
@@ -251,14 +251,16 @@ edit 20 by `ui/tests/worldview.test.js`, the layout, the zoom floor and the
 comments' places and the title block's path of edit 21 by
 `ui/tests/plane.test.js`, where its camera goes on a cross-probe and on a
 double-click by `ui/tests/planeviewer.test.js`, its frame counter's arithmetic
-by `ui/tests/framemeter.test.js`, the text of edit 10 by
+by `ui/tests/framemeter.test.js`, the glide of edit 22 by
+`ui/tests/cameraglide.test.js` and, on the plane, `ui/tests/planeviewer.test.js`,
+the text of edit 10 by
 `ui/tests/intersheetrefs.test.js`, the arithmetic of edit 2 by
 `ui/tests/wheelgesture.test.js` and its touch pinch by
 `ui/tests/kicadpinch.test.js`. The others are the viewer's drawing and input
 code and what its element hands the page, checked in a browser; what keeps them
 is that they live in the source the files are built from. Built without
 minifying, the bundles of this tree and the fork's at `acce697` differ in these
-eighteen places and the comments beside them.
+nineteen places and the comments beside them.
 
 **1. A selected footprint is outlined, not filled over.** `paint_footprint` in
 `viewers/board/painter.ts` painted the whole footprint into the selection mask
@@ -601,6 +603,33 @@ first load that throws rejects `replaceSources` with the error
 (`#setup_project` returns it), where the fork sent `ecad-viewer:zip:error` to
 the window alone and the empty tab looked ready.
 
+**22. A cross-probe can glide instead of refit.** `requestCrossProbe` fitted the
+camera to the item it was asked for, on the board and on the plane, so a host
+showing a pick from its other half lost the zoom the reader had chosen and the
+eye lost where the new place stands against the old. `EcadCrossProbeRequest`
+(`ecad-viewer/host-adapter.ts`) takes `glide`: the camera then keeps its zoom
+and its centre moves, over 400 ms with a cubic ease-in-out, to put the item's
+box in the middle of the unobscured viewport. A net's highlighted copper is
+aimed at by `glide_target` (`base/camera-glide.ts`): the centre of the whole
+when it fits the viewport at the zoom the camera has, otherwise the centre of
+the piece of copper (`highlight_boxes` of `viewers/board/painter.ts`) nearest
+the middle of the view, as the middle of a net spanning the board may hold none
+of it. The motion is `glide_camera` (same file), which both viewers call; a
+glide begun on a camera that is still gliding replaces the running one, unless
+it goes to the same place to within half a screen pixel, when the running one
+carries on, so a pick sent twice does not stall. `Camera2.center_for`
+(`base/math/camera2.ts`) is the one place that puts a world point in the middle
+of the unobscured viewport; `set bbox`, `show_point`, `zoomToLocation` and
+`glide_camera` call it. It is passed through the board's
+designator and net branches (`focus_net` and `focus_highlighted_nets` of
+`viewers/board/viewer.ts` take it) and, on the plane, `show_item` and
+`#frame_item` (`viewers/schematic/plane-viewer.ts`): the item is selected at
+once, `notify_viewport_change` told when the glide ends, and a sheet still being
+built keeps the flag for when it is. Without `glide` nothing changes. Checked by
+`ui/tests/cameraglide.test.js` and `ui/tests/planeviewer.test.js`; they check
+the glide and the plane's use of it, not that the board's designator and net
+branches still pass `glide`.
+
 ### Upgrading it
 
 Take the new commit of the fork into `ecad-viewer/` by the list above, build it
@@ -611,8 +640,8 @@ the three build files), run `make ecad` and the JS suite — `schematicpins.test
 `areaitems.test.js`, `intersheetrefs.test.js`, `boardoutline.test.js`,
 `kicad5board.test.js`, `boardcopper.test.js`, `boardpicture.test.js`,
 `worldview.test.js`, `plane.test.js`, `planeviewer.test.js` and
-`framemeter.test.js` fail if edit 6,
-7, 10, 14 and 15, 16, 18, 19, 20 or 21 was lost (`wheelgesture.test.js` checks the
+`framemeter.test.js` and `cameraglide.test.js` fail if edit 6,
+7, 10, 14 and 15, 16, 18, 19, 20, 21 or 22 was lost (`wheelgesture.test.js` checks the
 arithmetic of edit 2, not that `MoveAndZoom` and the inset panel still call it;
 `kicadpinch.test.js` checks its touch pinch) —
 update this section and the hashes, and commit the

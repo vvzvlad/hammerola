@@ -13,6 +13,9 @@
 //   active    on screen: only then is anything drawn
 //   selected  a designator or null: that part is lit and the camera moves to it;
 //             null puts it out. Never reported back through `onSelect`
+//   glide     the camera moves to `selected` keeping its distance and
+//             direction, in an animated pan, rather than framing it anew:
+//             for a part picked in the other half of the page
 //   onSelect  a click: the designator of the part under the pointer, or null
 //   onMenu    a right click on a part, which selects it as a click does: its
 //             designator and the pointer's page point (`clientX`, `clientY`)
@@ -101,8 +104,8 @@
 import React from 'react';
 
 import {
-  behindBoard, designatorOf, disposeModel, exportRoot, frameBox, fromPart, layersWriteDepth, light, loadThree,
-  measureText, mergeByMaterial, partPlace, partsOf, pickedPart, plainColours, sharedGeometries, snapPoint,
+  behindBoard, designatorOf, disposeModel, exportRoot, frameBox, fromPart, glideFrame, glidePose, layersWriteDepth, light,
+  loadThree, measureText, mergeByMaterial, partPlace, partsOf, pickedPart, plainColours, sharedGeometries, snapPoint,
 } from './board3d.js';
 import {
   bodyTop, COPPER, copperModel, fade, glbLayers, insetView, place, separationLook, stackOffsets,
@@ -178,6 +181,12 @@ const BOARD_MARGIN = 0.85;
  *  board, so a 0402 still shows its neighbours. */
 const PART_MARGIN = 2.5;
 const PART_LEAST = 1 / 10;
+/** How long the camera glides to a part, and how that time is eased: slow at
+ *  both ends, so the eye follows where it goes. The schematic and the board
+ *  glide the same (`GLIDE_MS` of the fork's `base/camera-glide.ts`, another
+ *  bundle). */
+const GLIDE_MS = 400;
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 /** How far a pointer may move between press and release and still click; the
  *  controls turn with a left drag and pan with a right one. */
 export const CLICK_SLOP = 4;
@@ -199,6 +208,7 @@ class Stage {
     this.active = false;
     this.selected = null;
     this.frame = 0;
+    this.glide = 0;
 
     this.model = gltf.scene;
     plainColours(this.model, gltf.parser);
@@ -466,6 +476,7 @@ class Stage {
    *  this also takes a roll a trackball drag has wound in — which is why the
    *  part framing of a selection arrives upright too. */
   look(box, direction, margin, least) {
+    this.cancelGlide();
     const { target, position } = frameBox(this.THREE, box, direction, FOV, this.camera.aspect, margin, least);
     this.controls.target.copy(target);
     this.camera.position.copy(position);
@@ -732,16 +743,55 @@ class Stage {
   framePart(designator) {
     const nodes = designator && this.parts.get(designator);
     if (!nodes) return;
-    const box = new this.THREE.Box3();
-    for (const node of nodes) box.expandByObject(node);
+    const box = this.boxOf(nodes);
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
     if (behindBoard(box, direction, this.surface)) direction.y = -direction.y;
     this.camera.up.set(0, direction.y < 0 ? -1 : 1, 0);
     this.look(box, direction, PART_MARGIN, this.radius * PART_LEAST);
   }
 
+  /** The box of a part's nodes. */
+  boxOf(nodes) {
+    const box = new this.THREE.Box3();
+    for (const node of nodes) box.expandByObject(node);
+    return box;
+  }
+
+  /** The camera to the part `designator` over `GLIDE_MS`, if the model has it,
+   *  at the zoom it has: from where it is to `glidePose`, each step
+   *  `glideFrame`'s. A glide already running, a `look` and a `fit` end this
+   *  one. */
+  glidePart(designator) {
+    const nodes = designator && this.parts.get(designator);
+    if (!nodes) return;
+    this.cancelGlide();
+    const start = { target: this.controls.target.clone(), position: this.camera.position.clone() };
+    const end = glidePose(this.THREE, this.boxOf(nodes), start.position, start.target, this.surface);
+    const began = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - began) / GLIDE_MS);
+      const at = glideFrame(this.THREE, start, end, easeInOut(t));
+      this.controls.target.copy(at.target);
+      this.camera.position.copy(at.position);
+      this.camera.up.copy(at.up);
+      this.camera.lookAt(this.controls.target);
+      this.controls.update();
+      this.request();
+      this.glide = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.glide = requestAnimationFrame(step);
+  }
+
+  /** End the glide running, the camera where it is. */
+  cancelGlide() {
+    if (this.glide) cancelAnimationFrame(this.glide);
+    this.glide = 0;
+  }
+
   /** Light the part `designator` (null: none), the camera moving to it when
-   *  `frame` is set. A designator the model has no part for lights nothing. */
+   *  `frame` is set: gliding to it for 'glide' (`glidePart`), framed on it
+   *  (`framePart`) for any other value. A designator the model has no part for
+   *  lights nothing. */
   select(designator, frame) {
     if (designator === this.selected) return;
     if (this.selected) light(this.parts.get(this.selected) || [], null);
@@ -749,7 +799,8 @@ class Stage {
     const nodes = designator && this.parts.get(designator);
     if (nodes) {
       light(nodes, new this.THREE.Color().setStyle(window.getComputedStyle(this.host).color));
-      if (frame) this.framePart(designator);
+      if (frame === 'glide') this.glidePart(designator);
+      else if (frame) this.framePart(designator);
     }
     this.request();
   }
@@ -835,6 +886,7 @@ class Stage {
   }
 
   dispose() {
+    this.cancelGlide();
     if (this.frame) cancelAnimationFrame(this.frame);
     if (this.observer) this.observer.disconnect();
     this.resized.cancel();
@@ -924,7 +976,7 @@ export default class BoardView3D extends React.Component {
    *  can read it, the selection, the copper's look, whether it draws, and the
    *  comments; the insets told when what they draw changed. */
   follow(prev) {
-    const { active, selected } = this.props;
+    const { active, selected, glide } = this.props;
     const shown = active && !prev.active;
     if (!this.stage && !this.loading && active && (!this.state.error || shown)) this.fetchModel();
     if (!this.stage) return;
@@ -935,7 +987,7 @@ export default class BoardView3D extends React.Component {
         this.setState({ copper: true });
       }
     }
-    this.stage.select(selected || null, true);
+    this.stage.select(selected || null, glide ? 'glide' : true);
     const { isolate, stacked, separation } = this.state;
     this.stage.setLook({ net: this.props.net || null, isolate, separation: stacked ? separation : 0 });
     if (active !== prev.active) this.stage.setActive(active);

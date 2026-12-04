@@ -733,8 +733,10 @@
   the other half follows the reader too (`say`, `fromPeer`, over `splitlink.js`):
   a part picked in any view, a net — the board's name of it, from a schematic
   net, copper or the 3D view — and everything put out; the other half lights it
-  in every view it draws, the one on screen included, so its camera goes to the
-  part, and sends nothing of what it applied back. The
+  in every view it draws, the one on screen included, its camera gliding to the
+  part or the net at the zoom it has (`glide` on `requestCrossProbe`, the fork's
+  `base/camera-glide.ts`; in 3D `glidePart`), and sends nothing of what it
+  applied back. The
   viewer is `static/_v/ecad-viewer.js`, built from `ecad-viewer/` and imported
   by URL on first use (`loadEcadViewer`); the insets are its own code, and so
   are the wheel over it and over an inset, the look of a selected footprint, the
@@ -756,7 +758,8 @@
   stackup separation. `board3d.js` and `board3dcopper.js` are the parts that need
   no WebGL: which nodes are parts (a child of the scene root named by its
   designator), merging a part's meshes, lighting one part on copies of its
-  materials, framing it; which of the `.glb`'s board layers are copper, mask and
+  materials, framing it, gliding the camera to it at its distance (`glidePose`,
+  `glideFrame`); which of the `.glb`'s board layers are copper, mask and
   silkscreen, our copper's meshes and shader, the drills cut out of it, the
   separation's offsets and fades, the camera of a 3D inset
 - `ui/src/ar.js` — View in AR: the model view on screen as a USDZ file that

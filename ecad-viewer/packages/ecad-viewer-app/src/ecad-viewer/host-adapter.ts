@@ -83,6 +83,11 @@ export type EcadCrossProbeRequest = {
     /** Additional SCH net item uuids (wires/labels) for deterministic focus. */
     uuids?: string[];
     pin?: string;
+    /**
+     * Keep the camera's zoom and glide to the item, rather than refit to it:
+     * for a pick made in another view that the reader is looking at too.
+     */
+    glide?: boolean;
 };
 
 export class EcadSemanticSelectionEvent extends CustomEvent<EcadSemanticSelectionDetail> {

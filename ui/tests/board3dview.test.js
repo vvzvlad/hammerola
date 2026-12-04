@@ -435,6 +435,80 @@ describe('the 3D view of a board', () => {
     expect(across()).toBeGreaterThan(0)
   })
 
+  describe('gliding to a part picked in the other half', () => {
+    const C1 = new THREE.Vector3(12, 3, 5)
+    const C2 = new THREE.Vector3(-8, 3, -6)
+
+    /** The view with two parts, and animation frames on a clock the test sets:
+     *  `step(ms)` lets that long pass and runs the frames asked for by then. */
+    async function gliding() {
+      model.children[0].children[1].position.copy(C1)
+      const other = new THREE.Group()
+      other.userData.name = 'C2'
+      other.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.8), new THREE.MeshStandardMaterial()))
+      other.position.copy(C2)
+      model.children[0].add(other)
+      const shown = await loaded()
+      const asked = new Map()
+      let ids = 0
+      let clock = 5000
+      vi.stubGlobal('requestAnimationFrame', (callback) => { asked.set(++ids, callback); return ids })
+      vi.stubGlobal('cancelAnimationFrame', (id) => { asked.delete(id) })
+      const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+      onTestFinished(() => now.mockRestore())
+      const step = (ms) => {
+        clock += ms
+        const due = [...asked.values()]
+        asked.clear()
+        for (const callback of due) callback(clock)
+      }
+      const { camera, controls } = shown.view.stage
+      return { ...shown, asked, step, camera, controls, distance: () => camera.position.distanceTo(controls.target) }
+    }
+
+    it('keeps the distance to the target all the way, ends on the part, and leaves no frame asked for once gone', async () => {
+      const { view, update, asked, step, controls, distance } = await gliding()
+      const was = distance()
+      update({ selected: 'C1', glide: true })
+      expect(controls.target.distanceTo(C1)).toBeGreaterThan(1)
+      for (const ms of [100, 100]) {
+        step(ms)
+        expect(distance()).toBeCloseTo(was, 6)
+        expect(controls.target.distanceTo(C1)).toBeGreaterThan(1)
+      }
+      step(200)
+      expect(controls.target.distanceTo(C1)).toBeCloseTo(0, 6)
+      expect(distance()).toBeCloseTo(was, 6)
+
+      update({ selected: 'C2', glide: true })
+      step(100)
+      view.componentWillUnmount()
+      expect(asked.size).toBe(0)
+    })
+
+    it('stops where it is for a fit, and for a pick framed rather than glided to', async () => {
+      const { view, update, step, camera, controls } = await gliding()
+      const [[tools]] = view.props.onTools.mock.calls
+
+      update({ selected: 'C1', glide: true })
+      step(100)
+      expect(controls.target.distanceTo(C1)).toBeGreaterThan(1)
+      tools.fit()
+      const fitted = camera.position.clone()
+      step(400)
+      expect(camera.position.distanceTo(fitted)).toBe(0)
+
+      update({ selected: null })
+      update({ selected: 'C1', glide: true })
+      step(100)
+      update({ selected: 'C2', glide: false })
+      expect(controls.target.distanceTo(C2)).toBeCloseTo(0, 6)
+      const framed = camera.position.clone()
+      step(400)
+      expect(camera.position.distanceTo(framed)).toBe(0)
+    })
+  })
+
   it('moves the board under a two-finger swipe and zooms about the pointer on a pinch, the trackball never seeing it', async () => {
     const { view, canvas } = await loaded()
     const { camera, controls } = view.stage

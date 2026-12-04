@@ -81,11 +81,12 @@
 //     schematic net, on copper or in the 3D view — and everything put out (a
 //     click on nothing, Escape). The other half lights it as a pick of its own
 //     would, the schematic and the board each asked, the one on screen too, so
-//     that its camera goes to it; a net on the schematic at a place of it, as
-//     the menu asks. A link names its design (`designKey`) and another design
-//     ignores it. Only the reader's own acts are sent: not what the board's
-//     panel reads off the board after a click, and nothing of a link applied
-//     from the other half, of which the viewer reports no selection.
+//     that its camera glides to it at its own zoom; a net on the schematic at a
+//     place of it, as the menu asks. A link names its design (`designKey`) and
+//     another design ignores it. Only the reader's own acts are sent: not what
+//     the board's panel reads off the board after a click, and nothing of a
+//     link applied from the other half, of which the viewer reports no
+//     selection.
 //   * THE MENU (`menuFor`), one for every view, opened at the pointer by the
 //     RIGHT BUTTON on a part or on what has a net — on the board a track, a
 //     via, a zone, on the schematic a label, a power symbol, a sheet pin, a
@@ -653,21 +654,23 @@ export default class KicadView extends React.Component {
   constructor(props) {
     super(props);
     // `selected`: the designator of the part selected in the design, which the
-    // 3D view is handed; the elements are told directly. `datasheets`: each
-    // part's `Datasheet` value, and `nets` the nets the schematic's sheets name
-    // (kicadnets.js), once the files are in. `menu`: the menu open (`menuFor`,
-    // with the view it was opened on and its box), `hover` the index of the row
-    // under the pointer, or the arrow (`previous`, `next`). `sheet`: the
-    // datasheet's window open, `{ doc, from }` with the view it was opened
-    // over. `tools3d`: what the 3D view told the bar it can do, or null.
-    // `received`: the bytes of the 2D views' files in so far; `got`: all of
-    // them, the viewers being handed them. `bom`: the schematic's BOM in its
-    // order (`bomRows`), once it has its files. `insets`: the design's inset
-    // mode, on or off, as its elements report it; `measure`: the board's
-    // measure mode, as its element reports it.
+    // 3D view is handed; the elements are told directly. `glide`: whether
+    // `selected` came from the other half, so the 3D view glides to it rather
+    // than framing it. `datasheets`: each part's `Datasheet` value, and `nets`
+    // the nets the schematic's sheets name (kicadnets.js), once the files are
+    // in. `menu`: the menu open (`menuFor`, with the view it was opened on and
+    // its box), `hover` the index of the row under the pointer, or the arrow
+    // (`previous`, `next`). `sheet`: the datasheet's window open,
+    // `{ doc, from }` with the view it was opened over. `tools3d`: what the 3D
+    // view told the bar it can do, or null. `received`: the bytes of the 2D
+    // views' files in so far; `got`: all of them, the viewers being handed
+    // them. `bom`: the schematic's BOM in its order (`bomRows`), once it has
+    // its files. `insets`: the design's inset mode, on or off, as its elements
+    // report it; `measure`: the board's measure mode, as its element reports
+    // it.
     // `net`: the name of the net lit on the board and in the 3D view, or null.
     this.state = {
-      ready: false, error: '', selected: null, datasheets: new Map(), nets: NO_NETS, menu: null, hover: -1, sheet: null,
+      ready: false, error: '', selected: null, glide: false, datasheets: new Map(), nets: NO_NETS, menu: null, hover: -1, sheet: null,
       tools3d: null, received: 0, got: false, bom: [], insets: false, measure: false, net: null,
       // Each part's `Datasheet` value that is a web address, and its `Price`
       // value, for the BOM.
@@ -905,7 +908,7 @@ export default class KicadView extends React.Component {
     const board = this.elements[PCB];
     const schematic = this.elements[SCH];
     if (link.kind === 'part') {
-      this.select(null, link.value);
+      this.select(null, link.value, true);
     } else if (link.kind === 'clear') {
       this.clear();
     } else if (link.kind === 'net' && link.value) {
@@ -913,7 +916,7 @@ export default class KicadView extends React.Component {
       // the net too.
       this.select(null, null);
       if (board && typeof board.requestCrossProbe === 'function') {
-        board.requestCrossProbe({ targetContext: PCB, kind: 'net', value: link.value });
+        board.requestCrossProbe({ targetContext: PCB, kind: 'net', value: link.value, glide: true });
       }
       if (schematic && typeof schematic.requestCrossProbe === 'function') {
         // Asked for a place of the net, as the menu asks: the viewer finds a
@@ -921,8 +924,8 @@ export default class KicadView extends React.Component {
         // sheets it would show the first sheet's.
         const place = this.state.nets.occurrences.find((one) => one.board === link.value);
         schematic.requestCrossProbe(place
-          ? { targetContext: SCH, kind: 'net', value: place.name, sheet: place.sheet, uuid: place.uuid }
-          : { targetContext: SCH, kind: 'net', value: link.value });
+          ? { targetContext: SCH, kind: 'net', value: place.name, sheet: place.sheet, uuid: place.uuid, glide: true }
+          : { targetContext: SCH, kind: 'net', value: link.value, glide: true });
       }
       this.setNet(link.value);
     } else if (link.kind === 'net') {
@@ -1043,17 +1046,19 @@ export default class KicadView extends React.Component {
    *  no part (null): the other views follow, none of them brought on screen.
    *  A view without that part (a power symbol has no footprint, a fiducial no
    *  symbol) answers false and drops what it had selected, as for no part.
-   *  The methods are checked because an element is a plain one when the
-   *  viewer's module failed to load. */
-  select(from, designator) {
+   *  With `glide`, a pick from the other half, the views keep their zoom and
+   *  glide to the part (`glide` of the cross-probe request, and of the 3D
+   *  view). The methods are checked because an element is a plain one when
+   *  the viewer's module failed to load. */
+  select(from, designator, glide = false) {
     for (const context of drawnViews(this.members())) {
       const element = this.elements[context];
       if (context === from || !element) continue;
       const found = Boolean(designator) && typeof element.requestCrossProbe === 'function'
-        && element.requestCrossProbe({ targetContext: context, kind: 'designator', value: designator }) !== false;
+        && element.requestCrossProbe({ targetContext: context, kind: 'designator', value: designator, ...(glide && { glide }) }) !== false;
       if (!found && typeof element.clearSelection === 'function') element.clearSelection();
     }
-    if (designator !== this.state.selected) this.setState({ selected: designator });
+    if (designator !== this.state.selected) this.setState({ selected: designator, glide });
     if (designator) this.setNet(null);
   }
 
@@ -1173,7 +1178,7 @@ export default class KicadView extends React.Component {
    *  (`componentDidUpdate`); the 3D view is handed the part. */
   show(item) {
     if (item.view === BOARD3D) {
-      if (item.request.value !== this.state.selected) this.setState({ selected: item.request.value });
+      if (item.request.value !== this.state.selected) this.setState({ selected: item.request.value, glide: false });
       if (this.side() === BOARD3D) return;
     } else {
       const element = this.elements[item.view];
@@ -1435,7 +1440,7 @@ export default class KicadView extends React.Component {
     const side = this.side();
     const members = this.members();
     const {
-      ready, error, selected, menu, hover, sheet, received, got, bom, datasheets, webDatasheets, prices, net,
+      ready, error, selected, glide, menu, hover, sheet, received, got, bom, datasheets, webDatasheets, prices, net,
     } = this.state;
     // The 2D views' loading and failure, over them and over the BOM, which is
     // read out of the schematic's: the 3D view says its own.
@@ -1463,7 +1468,7 @@ export default class KicadView extends React.Component {
         {model && (
           <div key={BOARD3D} data-view={BOARD3D} style={css(shown(BOARD3D))}>
             <BoardView3D key={model} ref={this.setView3D} url={model} bytes={members[BOARD3D].bytes}
-                         active={showing === BOARD3D} selected={selected} onSelect={this.onSelect3D}
+                         active={showing === BOARD3D} selected={selected} glide={glide} onSelect={this.onSelect3D}
                          onMenu={this.onMenu3D} onTools={this.onTools3D} onFetched={this.onFetched3D}
                          comment={this.comment3D()} copper={ready && !error && members[PCB] ? this.readCopper : null}
                          net={net} onNet={this.onNet3D} />
