@@ -583,7 +583,9 @@
   its own bar, whose address the outer page keeps in `split=` and whose open or
   shut state follows Back and Forward; the frame follows a build swapped in
   place (`location.replace`, no history entry), hears the theme and the token,
-  and its own Split asks the outer page to shut it (`hmrUnsplit`)
+  and its own Split asks the outer page to shut it (`hmrUnsplit`); the bar
+  between the halves is dragged to share the width (`onDividerDown`), never to
+  within 420px of either edge
 - `ui/src/Header.jsx` — the header over both pages: the mark, the title, the
   variants, the revision picker, the build's status, Files (opens the Files
   window, `onFiles`), the token's Save and Remove, Comments and the

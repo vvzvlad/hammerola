@@ -176,18 +176,72 @@ describe('the role builds.json names', () => {
 })
 
 describe('the second view', () => {
-  /** The body's children of `b`'s render: the page's half, then the frame if any. */
+  /** The body's children of `b`'s render: the page's half, then the bar and the frame if any. */
   const body = (b) => collect(b.render(), (el) => (el.props.style && el.props.style.minHeight === '0' ? el : undefined))[0].props.children
 
   it('is a frame named for it beside the page, which stays the first child either way', () => {
     const b = new BuildPage({ meta: MODEL })
-    const [half, none] = [].concat(body(b))
-    expect(none).toBeFalsy()
+    const [half, none, none2] = [].concat(body(b))
+    expect([none, none2]).toEqual([false, false])
     expect(collect(half, (el) => (el.type === HammerolaViewer ? el : undefined))).toHaveLength(1)
     b.state.pane = '/project/p/abc/?d=pcb'
-    const [half2, frame] = body(b)
+    const [half2, , frame] = body(b)
     expect(collect(half2, (el) => (el.type === HammerolaViewer ? el : undefined))).toHaveLength(1)
     expect([frame.type, frame.props.name, frame.props.src]).toEqual(['iframe', PANE_NAME, '/project/p/abc/?d=pcb'])
+  })
+
+  it('shares the width at the bar the reader drags, the frame deaf meanwhile, neither half under 420px', () => {
+    const b = new BuildPage({ meta: MODEL })
+    b.setState = (patch) => Object.assign(b.state, patch)
+    b.state.pane = '/project/p/abc/?d=pcb'
+    const [, bar] = body(b)
+    const half = { style: {} }
+    const frame = { style: {} }
+    let box = { left: 100, width: 2100 }
+    b.pageHalf = { current: half }
+    b.paneFrame = { current: frame }
+    b.body = { current: { getBoundingClientRect: () => box } }
+    const capture = vi.fn()
+    const press = () => bar.props.onPointerDown({ preventDefault: vi.fn(), pointerId: 7, currentTarget: { setPointerCapture: capture } })
+    const grows = () => [half.style.flex, frame.style.flex].map((flex) => parseFloat(flex))
+    press()
+    expect([capture.mock.calls[0][0], frame.style.pointerEvents]).toEqual([7, 'none'])
+    bar.props.onPointerMove({ clientX: 730 })
+    expect(grows()[0]).toBeCloseTo(0.3)
+    expect(grows()[1]).toBeCloseTo(0.7)
+    expect(b.state.share).toBe(0.5)
+    bar.props.onPointerMove({ clientX: 150 })
+    expect(grows()[0]).toBeCloseTo(0.2)
+    bar.props.onPointerMove({ clientX: 2150 })
+    expect(grows()[0]).toBeCloseTo(0.8)
+    expect(grows()[1]).toBeCloseTo(0.2)
+    bar.props.onPointerUp()
+    bar.props.onLostPointerCapture()
+    expect(b.state.share).toBeCloseTo(0.8)
+    expect(frame.style.pointerEvents).toBe('')
+    const [half2, , frame2] = body(b)
+    expect([half2.props.style.flex, frame2.props.style.flex]).toEqual([half.style.flex, frame.style.flex])
+    bar.props.onPointerMove({ clientX: 500 })
+    expect(grows()[0]).toBeCloseTo(0.8)
+    // a press and a release without a move keep the share; the right button starts no drag
+    press()
+    bar.props.onPointerUp()
+    expect(b.state.share).toBeCloseTo(0.8)
+    bar.props.onPointerDown({ pointerType: 'mouse', button: 2, preventDefault: vi.fn(), pointerId: 8, currentTarget: { setPointerCapture: capture } })
+    bar.props.onPointerMove({ clientX: 500 })
+    expect([grows()[0], frame.style.pointerEvents]).toEqual([0.8, ''])
+    // a second view shut mid-drag leaves no drag behind
+    press()
+    b.state.pane = null
+    b.componentDidUpdate({}, { ...b.state })
+    b.state.pane = '/project/p/abc/?d=pcb'
+    bar.props.onPointerMove({ clientX: 500 })
+    expect(grows()[0]).toBeCloseTo(0.8)
+    // a body narrower than two halves of 420px keeps them even
+    box = { left: 0, width: 800 }
+    press()
+    bar.props.onPointerMove({ clientX: 100 })
+    expect(grows()).toEqual([0.5, 0.5])
   })
 
   it('hands either page Split: the toggle and whether the pane is open, in the frame a door asking the page around to shut it', () => {
