@@ -42,19 +42,21 @@ export function pickedZone(s) {
  * `{hidden, ghost}` as the viewport takes them, leaf paths of `tree`
  * (`indexTree`). Every record of the zone's sides stays (`zone.keys`: all of
  * the board's, and the part or all of the other board's); the rest is hidden.
- * A part on the other side is translucent, so the volume inside it shows; a
- * board on the other side stays opaque.
+ * A part on the other side is translucent, so the volume inside it shows. Two
+ * boards are both translucent: the volume lies inside both, and whichever
+ * stands nearer the camera would hide it.
  */
 export function zoneLook(tree, zone) {
   const keys = new Set(zone.keys || []);
   const glass = zone.other ? zone.other.key : undefined;
+  const boards = Boolean(zone.other && zone.other.board);
   const keep = new Set();
   const ghost = new Set();
   for (const node of tree.nodes.values()) {
     if (node.isNode || !node.key || !keys.has(node.key)) continue;
     for (const leaf of node.leaves) {
       keep.add(leaf);
-      if (node.key === glass) ghost.add(leaf);
+      if (boards || node.key === glass) ghost.add(leaf);
     }
   }
   return { hidden: tree.leaves.filter((id) => !keep.has(id)), ghost: [...ghost] };
