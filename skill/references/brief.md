@@ -132,11 +132,11 @@ defect sits in the edit written FOR the previous round — a smooth general phra
 where the real measurement was in the file. A figure off one build is a property
 of that run: write the number and where it came from, or that you do not know.
 
-**A number the person hands you is their claim, not your measurement.** A
-caliper, a datasheet or a guess make it `measured`, `derived` or `estimated`;
-which, ask them in the same turn, before it reaches geometry. Answered, a
-measurement goes into `ref/measurements.md` with the person and the date as its
-source. Unanswered, it is an estimate — never a `measured` assumed for them.
+**A number the person names is his decision: take it without asking how he got
+it.** It goes in as `checklib.estimated(v, "<his words>")` —
+`estimated(16, "he said: 16 mm")`. Only when he says he measured it does it go
+into `ref/measurements.md`, with the person and the date as its source, and
+become `measured`.
 
 **`ref/` is published with every build** — commit what is in it; a
 designation goes inside the file, never into its name
