@@ -32,16 +32,10 @@ Rewrite `checks()` to what is known (envelope ≤ space available) or delete it;
 gutting it fails. ("Semicircular bracket" went into geometry 36 seconds after
 it was read, and 3 h 48 min of work was thrown away.)
 
-**Fastening is what he named, driven by what he drives it with.** Hardware the
-owner fits himself on site and did not ask you to model — a magnet, a latch, a
-screw through a hole he drills by hand — is not added, pocketed or studied for
-access: it is one line in `ref/`. (Six magnet pockets and a frame went onto a
-booth door whose owner was fitting latches himself.) Where a fastener IS in the
-model, ask once which tool he actually turns it with, and end the turn on that
-question: no access or clearance study and no tool assumed meanwhile — a
-screwdriver has no elbow, a hex key does — and never derive the tool from a
-standard table. (Four review rounds computed the sweep of a hex key, down to the
-long series of ISO 2936, for a screw its owner drives with a screwdriver.)
+**What fitting the part takes is stated, not asked.** Where the design limits
+the tool, the reach or the order of assembly, say it in one line in the brief or
+`ref/` («narrow channel: a thin screwdriver only, no drill driver»). Do not ask
+what he works with, and build no check around a tool he never named.
 
 **A constraint that is not a body does not exist.** Bought hardware, the wall,
 the hand, the hose, the panel behind — all are modelled, though none is
@@ -51,12 +45,9 @@ asked whether it shares space with anything, a mock is not, and neither may
 stand on the plate. (Trigger ergonomics took five hours while no hand existed
 as a body, and one iteration once it did.)
 
-**An operation nobody named does not exist.** The part is what comes off the
-printer. Tapping, reaming, drilling out, gluing, a heat-set insert, bending,
-sanding to fit — each exists only once a person has named and agreed to it, and
-a model that works only after an unnamed one does not work. An agreed step is
-written down like hardware, with the tool's designation, in `ref/`; the geometry
-stays what comes off the bed. Printed threads are printed.
+**The part is what comes off the printer.** An operation after printing that he
+agreed to is written down like hardware, with the tool's designation, in `ref/`;
+the geometry stays what comes off the bed. Printed threads are printed.
 
 **Look for the assembly ready-made in the background, while you do what he
 asked.** The search never delays the work: start a background subagent on it

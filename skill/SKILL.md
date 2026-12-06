@@ -49,13 +49,18 @@ know now. Searching comes after, never instead.
 geometry, a brief, a check, a default to use meanwhile — waits for it. A
 question followed by work on an assumed answer has not asked anything.
 
+**Where his words, taken literally, run against a rule of this skill, ask once
+before acting**; doing the literal thing and mentioning it in the report has not
+asked.
+
 **A picture is a request to measure.** Before replying, name what is in it and
 one number you took off it; never answer it with agreement. The picture is
 already on disk, in the session transcript — extract it yourself, in the same
 turn (`references/brief.md`), and never ask the person to save it.
 
-**Shown the same place twice, the first answer was wrong at the address.** Name
-the coordinate as a number and remove the feature; do not explain again.
+**Shown the same place twice, the first answer was wrong at that address.** Name
+the coordinate as a number and fix the part there — remove, add or move what is
+wrong; do not explain again.
 
 **No report on a failed attempt.** Until the part is right, one line: what is
 broken in the part, and how much longer. No list of attempts, no self-analysis,
@@ -91,11 +96,15 @@ goes into the product, `mock` for scenery, and neither may stand on the plate
 (the record types are in `references/model-py.md`). (Trigger ergonomics took
 five hours while no hand existed as a body, and one iteration once it did.)
 
-**Fastening is what he named, driven by what he drives it with.** Hardware the
-owner fits himself and did not ask you to model is not added, pocketed or
-studied for access. Where a fastener IS in the model, ask once which tool he
-actually turns it with, and end the turn on that question — never derive the
-tool from a standard table.
+**What he did not name is not in the product.** Hardware, a pocket or a boss for
+it, an operation after printing (tapping, gluing, an insert), a feature added
+for convenience — each exists once the person has named and agreed to it; what
+he fits himself is one line in `ref/`.
+
+**What fitting the part takes is stated, not asked.** Where the design limits
+the tool, the reach or the order of assembly, say it in one line in the brief or
+`ref/` («narrow channel: a thin screwdriver only, no drill driver»). Do not ask
+what he works with, and build no check around a tool he never named.
 
 **Look for the assembly ready-made in the background, while you do what he
 asked.** The search never delays the work: start a background subagent on it
@@ -130,6 +139,9 @@ subagent.
 
 **A brief is a goal, absolute paths to what was found, and a criterion for
 done.** Finding the source data is the lead's job; a subagent builds from it.
+A brief takes nothing away that the job needs to finish or to be seen — pushing,
+moving parts, an item of the definition of done; a limit goes into a brief only
+when the person set it.
 
 **A round of edits that moves no physical number is not started.** First write
 one line: which quantity changes — envelope, volume, clearance, fit — and by
@@ -180,8 +192,7 @@ URL, not even as "have a look meanwhile": the next `build` replaces it. `dev`
 keeps no history, and a `dev`-only project is not on the front page.
 
 **Push after every change that moves a number.** Nothing rations `build`, and
-with no kernel here an unpushed model is one nobody has looked at. A brief that
-forbids pushing blinds you.
+with no kernel here an unpushed model is one nobody has looked at.
 
 **Looking again costs no build.** `hammerola snapshot <revision>` draws a view
 of a published build from any angle with parts hidden, `hammerola measure

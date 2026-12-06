@@ -266,8 +266,6 @@ He holds the part; you hold its mesh.
 
 - **A coordinate in his comment is an address**: read the scan there and quote
   the number back, rather than guessing from a picture which feature he meant.
-- **Shown the same place twice**, the first answer was wrong at that address,
-  not badly explained: name the coordinate and fix it there.
 - **He says the scan is unclear somewhere: believe him.** A reading that holds
   in one patch only and disagrees with every clean stretch around it is an
   artefact, however steady it looks.

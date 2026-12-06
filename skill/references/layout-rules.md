@@ -192,8 +192,7 @@ before placing parts and check them in 3D like DRC.
 - Take every distance, free spot, via site and fit from `scripts/bq.py`, not from
   reasoning, and push each group to the live board as soon as it passes its checks.
 - When placement blocks routing, move the blocking parts (anything outside the held set)
-  instead of delivering unconnected nets. A routing brief must not cap part moves
-  (e.g. "<= 1 mm").
+  instead of delivering unconnected nets.
 - Do not go from placement straight into routing. Finish placement in critic → fix rounds:
   a fresh critic reviews the placement and estimates where the tracks will go, a fixer moves
   the parts, and routing starts only when the critic has no MAJOR left on placement. The

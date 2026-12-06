@@ -18,8 +18,6 @@ to locate it, read it and return the numbers. Adapted from Wiren Board's
   and the PDFs already published with the project (`boards.md`, the `Datasheet` field)
   are caches: good for locating a PDF fast, but the manufacturer's newest revision is the
   citation of record, and the revision actually used is always recorded.
-- **No browser.** Search and fetch through the research tools and `curl`; a site behind a
-  login or a captcha is the owner's browser (curator) only when he says so.
 
 ## Inputs
 
