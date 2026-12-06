@@ -377,6 +377,14 @@ describe('the resolver\'s copy of the header', () => {
     expect(css).toContain(HEADER_LINE)
   })
 
+  it('is one row of 50px, which never wraps', () => {
+    // A bar that wraps grows a second line under itself on a phone; the meta
+    // text shrinks instead.
+    const bar = css.match(/#bar\{([^}]*)\}/)[1].replace(/\s+/g, '')
+    expect(bar).toMatch(/(^|;)height:50px(;|$)/)
+    expect(bar).not.toMatch(/flex-wrap:wrap/)
+  })
+
   it.each(Object.entries(FONTS))('names the same %s stack', (name, stack) => {
     // Token by token rather than as one squashed string: squashing whitespace
     // AWAY made `"Segoe UI"` and `"SegoeUI"` the same text, so a stack that had

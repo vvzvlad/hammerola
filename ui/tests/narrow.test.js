@@ -52,7 +52,7 @@ vi.mock('../src/hub.js', async (importOriginal) => ({
 }))
 
 import HammerolaViewer from '../src/HammerolaViewer.jsx'
-import { HammerolaProjects, VIEW_BODIES } from '../src/HammerolaEntry.jsx'
+import { AccountMenu, HammerolaProjects, VIEW_BODIES } from '../src/HammerolaEntry.jsx'
 import { SHUT } from '../src/Header.jsx'
 import { indexTree } from '../src/hub.js'
 import { css, NARROW } from '../src/style.jsx'
@@ -358,18 +358,15 @@ describe('which layout the page comes up in', () => {
 // -- the header --------------------------------------------------------------
 
 describe('the header row', () => {
-  it('keeps one row wide, and grows a second line narrow rather than being cut off', () => {
+  it('is one row of 50px at every width, which never wraps', () => {
     // Wide, the title gives way and the row lets go of its parts step by step
-    // (`COMPACT` in Header.jsx), so the row never breaks its line. Narrow, a
-    // long variant beside the title can still push the menu's button off the
-    // row: the root it sits in is `overflow:hidden`, and a row that overflows
-    // there is silently CUT OFF rather than scrolled.
-    const wide = css(head().view().headerStyle)
-    expect([wide.height, wide.flexWrap]).toEqual(['50px', undefined])
-    const narrow = css(head({ narrow: true }).view().headerStyle)
-    expect(narrow.height, 'a fixed height cannot grow, so a wrapped row is '
-      + 'drawn over the line below it').toBeUndefined()
-    expect(narrow.flexWrap).toBe('wrap')
+    // (`COMPACT` in Header.jsx); narrow, the controls are in the menu and the
+    // title and the variant switch shrink. A wrapped row grows a second line
+    // under the bar.
+    for (const narrow of [false, true]) {
+      const row = css(head({ narrow }).view().headerStyle)
+      expect([row.height, row.flexWrap], narrow ? 'narrow' : 'wide').toEqual(['50px', undefined])
+    }
   })
 
   it('takes its step from the window before the first paint, follows it, and lets go of it', () => {
@@ -776,9 +773,9 @@ describe('the popovers that become a sheet on a narrow page', () => {
     for (const narrow of sheets({ narrow: true })) {
       // `fixed` is the half that does the work: `left`/`right` resolve against
       // the containing block, which for a panel placed this way is its own
-      // control's wrapper — after the header wraps, not even at the window's
-      // edge any more — so an absolute clamp would make the sheet NARROWER than
-      // the popover it replaces and leave it off the side as well.
+      // control's wrapper, not the window's edge — so an absolute clamp would
+      // make the sheet NARROWER than the popover it replaces and leave it off
+      // the side as well.
       expect(narrow.position).toBe('fixed')
       expect(narrow.left).toBe('8px')
       expect(narrow.right).toBe('8px')
@@ -787,10 +784,10 @@ describe('the popovers that become a sheet on a narrow page', () => {
   })
 
   it('are anchored to the bottom edge, the one thing the header cannot move', () => {
-    // The header above them wraps BY CONSTRUCTION (`headerStyle`), so any
-    // constant measured from the top of the window has a header height at
-    // which the sheet opens on top of the control that opened it — and the
-    // token sheet stops clicks, so that covered control could not be pressed.
+    // A constant measured from the top of the window has to know how tall the
+    // header is, or the sheet opens on top of the control that opened it —
+    // and the token sheet stops clicks, so that covered control could not be
+    // pressed. The bottom edge needs no such knowledge.
     for (const narrow of sheets({ narrow: true })) {
       expect(narrow.bottom).toBe('8px')
       expect(narrow.top, 'a sheet measured from the top of the window is a '
@@ -844,17 +841,38 @@ describe('the project list on a narrow window', () => {
     expect(grid.gridTemplateColumns).toBe('repeat(auto-fill,minmax(min(320px,100%),1fr))')
   })
 
-  it('grows its header a second line rather than cutting the last control off', () => {
-    // The same row as the build page's, with the same failure at the end of it:
-    // what falls off the right-hand side here is the only control the page has.
-    const c = Object.create(HammerolaProjects.prototype)
-    c.props = { ...HammerolaProjects.defaultProps, projects: [] }
-    c.state = { view: null, sort: null, hover: null }
+  it('keeps its header one row of 50px, without the wordmark, the count and the login narrow', () => {
+    // The same row as the build page's: the trail gives way, and a narrow
+    // window drops what would squeeze the trail to nothing.
+    const page = (narrow) => {
+      const c = Object.create(HammerolaProjects.prototype)
+      c.props = { ...HammerolaProjects.defaultProps, projects: [] }
+      c.state = { view: null, sort: null, hover: null, narrow }
+      return c.render()
+    }
+    for (const narrow of [false, true]) {
+      const header = styles(page(narrow)).filter((s) => s.height === '50px')
+      expect(header, narrow ? 'narrow' : 'wide').toHaveLength(1)
+      expect(header[0].flexWrap).toBeUndefined()
+    }
+    expect(texts(page(false))).toEqual(expect.arrayContaining(['hammerola', '0 projects']))
+    expect(texts(page(true))).not.toContain('hammerola')
+    expect(texts(page(true))).not.toContain('0 projects')
+    const iconOnly = (narrow) => collect(page(narrow),
+      (el) => (el.type === AccountMenu ? el.props.iconOnly : undefined))
+    expect([iconOnly(false), iconOnly(true)]).toEqual([[false], [true]])
+  })
 
-    const header = styles(c.render()).filter((s) => s.minHeight === '50px')
-    expect(header).toHaveLength(1)
-    expect(header[0].height).toBeUndefined()
-    expect(header[0].flexWrap).toBe('wrap')
+  it('takes narrow from the window before the first paint, follows it, and lets go of it', () => {
+    const { resize, listening } = fakeWidth(390)
+    const c = new HammerolaProjects({ ...HammerolaProjects.defaultProps, projects: [] })
+    c.setState = replaceState(c)
+    expect(c.state.narrow).toBe(true)
+    c.componentDidMount()
+    resize(1000)
+    expect(c.state.narrow).toBe(false)
+    c.componentWillUnmount()
+    expect(listening(), 'a query left listening calls setState on a list that is gone').toBe(0)
   })
 })
 

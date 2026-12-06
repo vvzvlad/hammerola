@@ -19,7 +19,7 @@ import { COMMENT_ICON, commentsButton } from './comments.jsx';
 import { headMenu, headRow } from './headmenu.jsx';
 import { PAGE, isPointerPage, loadVariants, logout, pageVariant } from './hub.js';
 import {
-  ACCENT_BTN, HEADER_BAR, HEADER_RULE, LOCKED, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover,
+  ACCENT_BTN, HEADER_ROW, HEADER_RULE, LOCKED, ON_ACCENT, RELATIVE, TITLE, WORDMARK, btn, popover,
 } from './panelstyle.js';
 import { Pencil, RENAME_HOST } from './rename.jsx';
 import { revisionView } from './revisionview.js';
@@ -144,28 +144,24 @@ export function headerView(s, p, act) {
   const tokenLabel = viewer || readOnly ? 'View only' : 'Editing on';
 
   return {
-    // Wide, one row of 50px that never wraps: the title is the part that gives
-    // way (`titleColStyle`), and before it gets too short the row lets go of
-    // its other parts a step at a time (`COMPACT`), so nothing is pushed past a
-    // root that is `overflow:hidden` and would cut it off silently. Narrow, the
-    // controls are rows of the header's menu (`headFolded`) and the row may
-    // still break its line under a long variant beside the title, so it wraps
-    // and grows from `min-height`.
-    headerStyle: (narrow ? 'min-height:50px;flex-wrap:wrap;' : 'height:50px;')
-      + 'flex:none;display:flex;align-items:center;gap:6px 12px;padding:0 16px;'
-      + `${HEADER_BAR};position:relative;z-index:30`,
+    // One row of 50px at every width (`HEADER_ROW`), so nothing is pushed past
+    // a root that is `overflow:hidden` and would cut it off silently. The
+    // title is the part that gives way (`titleColStyle`). Wide, before it gets
+    // too short the row lets go of its other parts a step at a time
+    // (`COMPACT`); narrow, the controls are rows of the header's menu
+    // (`headFolded`) and the variant switch shrinks beside the title.
+    headerStyle: `${HEADER_ROW};position:relative;z-index:30`,
 
     // WHAT THE HEADER LETS GO OF FROM STEP 1 AND ON A NARROW WINDOW, each said
     // elsewhere: the wordmark beside a mark that stays and links home; the
     // subtitle, a description of the build and not a control; the status chip,
     // whose dot is on the revision's button and its row of the menu, while a
-    // newer build announces itself with the banner over the model. From step 1
-    // only (a narrow window keeps it): the variant switch's caption, its menu
-    // headed VARIANTS.
+    // newer build announces itself with the banner over the model; and the
+    // variant switch's caption, its menu headed VARIANTS.
     showWordmark: !narrow && step < 1,
     showSubtitle: !narrow && step < 1 && !!subtitle,
     showStatus: !narrow && step < 1 && !!status.text,
-    variantCaption: step < 1,
+    variantCaption: !narrow && step < 1,
     // From step 2 Files, Access and the token are their icons, each named by
     // its tooltip (Access's names it at every width).
     iconsOnly: step >= 2,

@@ -735,7 +735,7 @@ describe('the header row as the window narrows', () => {
     expect(at({ step: 0 })).toEqual([true, true, true, true, false, true, '', ''])
     expect(at({ step: 1 })).toEqual([false, false, false, false, false, true, '', ''])
     expect(at({ step: 2 })).toEqual([false, false, false, false, true, false, 'Files', 'Editing on'])
-    expect(at({ step: 2, narrow: true })).toEqual([false, false, false, true, false, true, '', ''])
+    expect(at({ step: 2, narrow: true })).toEqual([false, false, false, false, false, true, '', ''])
   })
 })
 

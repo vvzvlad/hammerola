@@ -40,8 +40,8 @@
    transcriptions of. */
 /* overflow:hidden stays. The one page here is a single line of chrome and
    nothing inside it scrolls, so a scrollbar on the document could only ever
-   appear for a header that ran past the edge -- and the header wraps instead
-   (#bar below).
+   appear for a header that ran past the edge -- and the header shrinks its
+   meta text instead (#bar below).
    The background and the text colour are deliberately NOT here: they are in
    tokens.css, which every page links, and a second declaration of them on this
    one page is exactly the copy the paragraph above is about. */
@@ -49,12 +49,12 @@ html,body{margin:0;height:100%;overflow:hidden;
   font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,
   sans-serif}
 body{display:flex;flex-direction:column}
-/* wrap, not nowrap: a header that cannot break its line can only overflow, and
-   with overflow:hidden above that means silently cut off rather than scrolled.
-   `min-height` rather than `height`, for the same reason: the row is the
-   interface's 50px until it has to wrap, and then it grows instead of clipping. */
-#bar{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;
-  min-height:50px;box-sizing:border-box;padding:0 20px;
+/* One row of 50px at any width, as the interface's header (HEADER_ROW in
+   ui/src/panelstyle.js). It never wraps: the meta text is the part that gives
+   way, with an ellipsis, and the mark and the link keep their width, so with
+   overflow:hidden above nothing is cut off. */
+#bar{flex:0 0 auto;display:flex;gap:10px;align-items:center;
+  height:50px;padding:0 16px;
   background:var(--header-bg);border-bottom:1px solid var(--line);
   position:relative;z-index:10}
 /* The mark and the wordmark, as one unit, exactly as the interface sets them. */
@@ -82,9 +82,8 @@ body{display:flex;flex-direction:column}
 #bar .meta{color:var(--text-muted);font-size:11px;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",
   monospace}
-/* flex-basis:0 so the spacer claims leftover room without reserving any: at a
-   width where the bar wraps there is none to claim, and a spacer with content
-   width would push whatever follows it onto a line of its own for nothing. */
+/* flex-basis:0 so the spacer claims leftover room without reserving any: on a
+   narrow window there is none to claim, and the meta text gets what is left. */
 #bar .spacer{flex:1 1 0;min-width:0}
 #bar a{color:var(--accent-text);text-decoration:none;margin-left:10px;
-  font-weight:600;font-size:11.5px}
+  font-weight:600;font-size:11.5px;flex:none;white-space:nowrap}

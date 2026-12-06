@@ -1983,6 +1983,13 @@ describe('the account menu', () => {
     expect(drawn).toEqual(expect.arrayContaining(['Personal token', 'Change password', 'Sign out']))
   })
 
+  it('names the login in its card, where the button is only an icon', () => {
+    // On a phone the button's tooltip never opens, so the card is the one
+    // place that says who is signed in.
+    const c = menu({ iconOnly: true }, { open: true, me: { login: 'alice@example.com', admin: true, token: null } })
+    expect(texts(c.render())).toContain('alice@example.com · admin')
+  })
+
   it('asks the hub who this is with the session it holds', async () => {
     loadMe.mockResolvedValue({ login: 'alice', admin: false, token: 'tok' })
     const c = menu({})

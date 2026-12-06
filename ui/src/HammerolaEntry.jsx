@@ -76,7 +76,7 @@ import {
 } from './hub.js';
 import {
   ACCENT_MONO, BADGE_SANS, BODY_MONO, BODY_SANS, CARD, DANGER, DIALOG_BTN,
-  ELLIPSIS, FAINT_MONO, FILL, HEADER_BAR, HEADER_RULE, HIDDEN, LOCKED, META_MONO,
+  ELLIPSIS, FAINT_MONO, FILL, HEADER_ROW, HEADER_RULE, HIDDEN, LOCKED, META_MONO,
   META_MONO_ONE_LINE, NAME_SANS, NOTE_BOX, ON_CARD, PILL, ROW, SEGMENTED, STACK,
   SUNKEN, TAB_OFF, TAB_ON, TITLE, WORDMARK,
 } from './panelstyle.js';
@@ -87,7 +87,7 @@ import {
   writeProjectView, writeToken,
 } from './store.js';
 import {
-  css, FONTS, SANS, MONO, Mark, PAGE_BG, PAGE_FG,
+  css, FONTS, SANS, MONO, Mark, NARROW, PAGE_BG, PAGE_FG,
 } from './style.jsx';
 
 /**
@@ -1122,19 +1122,29 @@ export class HammerolaProjects extends React.Component {
       typed: '',
       erasing: false,
       failed: '',
+      // Whether the window is narrow (`NARROW`), read before the first paint
+      // so a phone's first frame is already the narrow header.
+      narrow: !!(window.matchMedia && window.matchMedia(NARROW).matches),
     };
+    this.mq = null;
   }
 
-  // Back and Forward between folders: the folder of the entry moved to.
+  // Back and Forward between folders: the folder of the entry moved to; and
+  // the window crossing `NARROW`.
   componentDidMount() {
     subscribe(this.onPop);
+    this.mq = window.matchMedia ? window.matchMedia(NARROW) : null;
+    if (this.mq) this.mq.addEventListener('change', this.onNarrow);
   }
 
   componentWillUnmount() {
     unsubscribe(this.onPop);
+    if (this.mq) this.mq.removeEventListener('change', this.onNarrow);
   }
 
   onPop = (at) => this.setState({ folder: at.folder, hover: null });
+
+  onNarrow = (event) => this.setState({ narrow: event.matches });
 
   get view() { return this.state.view || this.props.defaultView; }
 
@@ -1433,23 +1443,21 @@ export class HammerolaProjects extends React.Component {
       >
         <style>{ENTRY_CSS}</style>
 
-        {/* ── header ──
-            `min-height` and `flex-wrap` (as in `static/_v/site.css`): when the
-            row does not fit it wraps instead of pushing the sign-out button off
-            screen. No breakpoint needed; the row gap applies only once wrapped. */}
-        <div style={css('min-height:50px;display:flex;flex-wrap:wrap;align-items:center;'
-          + 'gap:6px 12px;padding:0 20px;'
-          + HEADER_BAR)}>
-          <div style={css(ROW)}>
+        {/* ── header ── one row (`HEADER_ROW`). The trail is the part that
+            gives way, with an ellipsis; a narrow window leaves it the room of
+            the wordmark (the mark stays) and of the count, and draws the
+            account as its icon; the login is the first line of its card. */}
+        <div style={css(HEADER_ROW)}>
+          <div style={css(`${ROW};flex:none`)}>
             <Mark />
-            <span style={css(WORDMARK)}>{brandName()}</span>
+            {!this.state.narrow && <span style={css(WORDMARK)}>{brandName()}</span>}
           </div>
           <div style={css(HEADER_RULE)} />
           {/* The trail to the open folder: the root and each folder above it
               are links, the open one is not. */}
           {folder ? (
             <span style={css(TIGHT_ROW)}>
-              <a {...this.folderLink(null)} style={css(`font:600 13px ${SANS};color:var(--text-soft);text-decoration:none`)}>Projects</a>
+              <a {...this.folderLink(null)} style={css(`font:600 13px ${SANS};color:var(--text-soft);text-decoration:none;flex:none`)}>Projects</a>
               {folder.split('/').map((part, i, parts) => (
                 <React.Fragment key={parts.slice(0, i + 1).join('/')}>
                   <span style={css(`font:400 13px ${SANS};color:var(--text-faint)`)}>/</span>
@@ -1462,17 +1470,20 @@ export class HammerolaProjects extends React.Component {
               ))}
             </span>
           ) : (
-            <span style={css(`font:600 13px ${SANS};color:var(--text-soft)`)}>Projects</span>
+            <span style={css(`font:600 13px ${SANS};color:var(--text-soft);${ELLIPSIS}`)}>Projects</span>
           )}
           <span style={css(FILL)} />
           {/* Every project in the open folder and below it; at the root, every
               project on the hub. */}
-          <span style={css(`font:400 11px ${MONO};color:var(--text-faint)`)}>
-            {projectCount(folders.reduce((n, f) => n + f.projects.length, rows.length))}
-          </span>
+          {!this.state.narrow && (
+            <span style={css(`font:400 11px ${MONO};color:var(--text-faint);white-space:nowrap;flex:none`)}>
+              {projectCount(folders.reduce((n, f) => n + f.projects.length, rows.length))}
+            </span>
+          )}
           {/* Being here is being signed in, so this is the header's only
               control. */}
-          <AccountMenu token={this.props.token} onSignOut={this.props.onSignOut} />
+          <AccountMenu token={this.props.token} onSignOut={this.props.onSignOut}
+                       iconOnly={this.state.narrow} />
         </div>
 
         <div style={css('width:100%;max-width:1180px;margin:0 auto;padding:24px 20px 48px;box-sizing:border-box')}>
@@ -1545,7 +1556,8 @@ const menuTrouble = (error) => (error instanceof AccountRefused
  * which stops working, so that is asked twice.
  */
 export class AccountMenu extends React.Component {
-  static defaultProps = { token: '', onSignOut: null };
+  // `iconOnly`: the button is the icon, its tooltip the login (a narrow window).
+  static defaultProps = { token: '', onSignOut: null, iconOnly: false };
 
   state = {
     open: false,
@@ -1707,21 +1719,28 @@ export class AccountMenu extends React.Component {
 
   render() {
     const { open, me, panel, failed, done } = this.state;
+    const name = (me && me.login) || 'Account';
     return (
-      <div style={css('position:relative')}>
-        <div onClick={this.toggle} style={css(MENU_BTN)}>
+      <div style={css('position:relative;flex:none')}>
+        <div onClick={this.toggle} title={this.props.iconOnly ? name : undefined} style={css(MENU_BTN)}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
             <circle cx="8" cy="5.5" r="2.7" />
             <path d="M2.8 14c.5-2.6 2.6-4 5.2-4s4.7 1.4 5.2 4" />
           </svg>
-          {(me && me.login) || 'Account'}
+          {/* Capped: a login can be a whole e-mail address. */}
+          {!this.props.iconOnly && <span style={css(`max-width:160px;${ELLIPSIS}`)}>{name}</span>}
         </div>
         {open && (
           <div style={css(`position:absolute;right:0;top:36px;z-index:30;width:270px;box-sizing:border-box;${CARD}`
             + 'box-shadow:0 10px 34px var(--shadow);padding:6px')}
           >
-            {me && me.admin && (
-              <div style={css(`${FAINT_MONO};padding:4px 10px`)}>admin</div>
+            {/* The login whole, broken over lines if it must: the button shows
+                it cut, or not at all on a narrow window, where its tooltip
+                does not open on a touch. */}
+            {me && (
+              <div style={css(`${FAINT_MONO};padding:4px 10px;overflow-wrap:anywhere`)}>
+                {me.admin ? `${me.login} · admin` : me.login}
+              </div>
             )}
             {this.row('Personal token', () => this.show('token'), panel === 'token')}
             {panel === 'token' && this.drawToken()}
