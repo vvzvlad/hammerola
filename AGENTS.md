@@ -116,6 +116,10 @@ PR, `image-check-publish.yml` на push в `main`/`develop`) запускает 
   button that comes and goes. The one exception is the view button, as wide as its
   name: a fixed width left empty space after a short name («почему такое пустое
   пространство теперь»), and the owner chose «По длине названия».
+- The header never wraps, on any page at any width. The owner: «пять раз меня верхнее
+  правили и так и не сделали нормально». Agent's inference: one row of 50px
+  (`HEADER_ROW`); what does not fit shrinks with an ellipsis or is not drawn on a narrow
+  window.
 - An assertion that has to stay true belongs in a TEST, not in a comment: "keep X
   and Y in step" is the specification for a test.
 - Module-level mutable state (singleton, cache, registry) gets an autouse fixture
