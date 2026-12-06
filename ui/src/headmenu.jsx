@@ -36,10 +36,9 @@ export function headMenu(open, onToggle, rows) {
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2 4h12M2 8h12M2 12h12" /></svg>
       </div>
       {/* A card under its own button, not the bottom sheet the other popovers
-          become on a narrow window (`popover` in panelstyle.js): the sheet is
-          for a card whose button a wrapped header can move, and this button
-          stands at the right end of a header that is one row, so the card
-          hung under it cannot cover it. */}
+          become on a narrow window (`popover` in panelstyle.js): this button
+          stands at the right end of the header's one row (`HEADER_ROW`), so
+          the card hung under it cannot cover it. */}
       <div style={css(popover({
         narrow: false, anchor: 'right:0;top:40px', width: '240px', radius: '9px',
         tail: 'padding:6px 0;', z: 40, open }))}>

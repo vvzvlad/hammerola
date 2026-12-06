@@ -75,8 +75,9 @@ export const HEADER_LINE = 'var(--line)';
  * line, and below which a 300px comment rail is most of the screen rather than
  * a column beside the model.
  *
- * One reader, `HammerolaViewer`: the front page's narrow answers are plain CSS
- * that is right at every width.
+ * Read by the build page (`HammerolaViewer`, `DocShell`), its header
+ * (`Header.jsx`), the Files window (`files.jsx`) and the project list
+ * (`HammerolaProjects`), whose header drops parts on a narrow window.
  *
  * Read through `matchMedia`, never written into a `@media` block:
  *

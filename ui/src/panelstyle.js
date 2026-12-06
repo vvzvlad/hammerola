@@ -31,11 +31,11 @@ import { HEADER_BG, HEADER_LINE, MONO, SANS } from './style.jsx';
  * A POPOVER AS ONE SHEET ALONG THE BOTTOM EDGE — what a panel of the build page
  * becomes at phone width (`narrow.test.js` says which). Three decisions:
  *   * `fixed`, NOT `absolute`: `left`/`right` resolve against the containing
- *     block, which here is the opening control's wrapper — after the header
- *     wraps, not even at the window's edge. Absolute is narrower AND off-side;
- *   * ANCHORED TO THE BOTTOM, because the header is wrappable BY CONSTRUCTION:
- *     any constant measured from the top has a header height at which the
- *     sheet covers its own button, which then cannot be pressed to dismiss it;
+ *     block, which here is the opening control's wrapper, not the window's
+ *     edge. Absolute is narrower AND off-side;
+ *   * ANCHORED TO THE BOTTOM, the one edge that is never the header: a sheet
+ *     measured from the top has to know the header's height or it covers its
+ *     own button, which then cannot be pressed to dismiss it;
  *   * `top:auto`, because `css()` keeps the LAST spelling of a property — it
  *     is what drops the `top` of the wide string this replaces.
  */
@@ -167,8 +167,13 @@ export const TOOL_SQUARE = 'width:20px;height:20px;display:flex;align-items:cent
 export const SWATCH = 'width:9px;height:9px;border-radius:3px;flex:none;margin:0 4px 0 2px;background:';
 /* A line, drawn the only way a flex row can draw one. */
 export const RULE = 'width:1px;height:18px;background:var(--line)';
-export const HEADER_RULE = `width:1px;height:22px;background:${HEADER_LINE}`;
-export const HEADER_BAR = `background:${HEADER_BG};border-bottom:1px solid ${HEADER_LINE}`;
+export const HEADER_RULE = `width:1px;height:22px;flex:none;background:${HEADER_LINE}`;
+/* The header of every page the bundle draws: one row of 50px at any width.
+   It never wraps. What can give way shrinks with an ellipsis (a title, a
+   trail, a variant's name), and what a narrow window does without is not
+   drawn, so nothing is pushed onto a second line or past the edge. */
+export const HEADER_ROW = 'height:50px;flex:none;display:flex;align-items:center;gap:12px;'
+  + `padding:0 16px;background:${HEADER_BG};border-bottom:1px solid ${HEADER_LINE}`;
 
 /* -- the surfaces */
 export const ON_ACCENT = 'background:var(--accent);color:var(--text-on-accent)';

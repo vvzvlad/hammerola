@@ -38,8 +38,10 @@ export function variantChoices(listing, pid, current) {
   return { label: here ? here.label : current, rows };
 }
 
-// 220px, the caption included: any wider and on a phone the revision button
-// no longer fits beside it and the header breaks into one more row.
+// 220px at most, the caption included. The switch is also a part of the
+// header's one row that gives way: it shrinks when the row is short, and on a
+// narrow window it takes no more than 40% of the row, so the title beside it
+// keeps the rest.
 const BUTTON = 'display:flex;align-items:center;gap:6px;max-width:220px;padding:5px 10px;'
   + `border:1px solid var(--line);border-radius:6px;background:var(--card-bg);font:500 12px ${SANS};cursor:pointer`;
 const LABEL = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
@@ -56,7 +58,7 @@ const LABEL = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:no
 export function VariantSwitch({ choices, open, onToggle, narrow, onRename, caption = true }) {
   if (!choices) return null;
   return (
-    <div style={css('position:relative;flex:none;min-width:0')}>
+    <div style={css('position:relative;flex:0 1 auto;min-width:0' + (narrow ? ';max-width:40%' : ''))}>
       <div onClick={onToggle} title="Variant" style={css(BUTTON)}>
         {caption && <span style={css(`${FAINT_MONO};flex:none`)}>variant</span>}
         <span style={css(LABEL)}>{choices.label}</span>
