@@ -23,7 +23,7 @@ import React from 'react';
 
 import { closeOnEscape, NO_ANSWER } from './dialog.js';
 import { AccountRefused, loadMembers, removeMember, setGuestView, setMember } from './hub.js';
-import { DIALOG_BOX, DIALOG_BUTTON, DIALOG_FIELD, DIALOG_OVERLAY } from './panelstyle.js';
+import { CHECK, DIALOG_BOX, DIALOG_BUTTON, DIALOG_FIELD, DIALOG_OVERLAY } from './panelstyle.js';
 import { css, SANS } from './style.jsx';
 
 /** The two roles, as the dropdown says them. */
@@ -60,7 +60,33 @@ export function accessTrouble(error, adding) {
 /** Whether the list of members was refused for want of a role to read it with. */
 const lostAccess = (error) => error instanceof AccountRefused && (error.status === 404 || error.status === 403);
 
-const SELECT = `${DIALOG_FIELD};font:500 12px ${SANS};`;
+// The role dropdown is drawn as the Login field is. A native select is grey
+// and bevelled in Safari and as wide as the option chosen, so its own look is
+// turned off, its box has one width in every row (a member's row and the Add row
+// line up in columns) and the arrow is drawn over it.
+const SELECT_BOX = 'position:relative;flex:none;width:184px';
+const SELECT = `${DIALOG_FIELD};width:100%;padding-right:28px;appearance:none;-webkit-appearance:none;`
+  + `font:500 12px ${SANS};cursor:pointer`;
+const ARROW = 'position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;'
+  + 'display:flex;color:var(--text-soft)';
+// Remove and Add, one width, so the dropdowns over them end at one edge.
+const ROW_BUTTON = `${DIALOG_BUTTON};flex:none;width:80px;box-sizing:border-box;justify-content:center`;
+// The switch's label may take two lines; the box stays by the first one.
+const GUEST = `display:flex;align-items:flex-start;gap:8px;font:500 12.5px/18px ${SANS};cursor:pointer`;
+
+/** A role dropdown. `disabled` while a change is on its way. */
+const roleSelect = (value, disabled, onChange) => (
+  <div style={css(SELECT_BOX)}>
+    <select value={value} disabled={disabled} style={css(SELECT)} onChange={(event) => onChange(event.target.value)}>
+      {Object.keys(ROLE_LABELS).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+    </select>
+    <span style={css(ARROW)}>
+      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <path d="M4 6l4 4 4-4" />
+      </svg>
+    </span>
+  </div>
+);
 
 /**
  * The window. Props: `pid`, `token` (the account's, which the hub reads the
@@ -144,11 +170,8 @@ export class AccessWindow extends React.Component {
         <span style={css(`flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 12.5px ${SANS}`)}>
           {member.login}
         </span>
-        <select value={member.role} disabled={this.state.busy} style={css(SELECT)}
-                onChange={(event) => this.setRole(member.login, event.target.value)}>
-          {Object.keys(ROLE_LABELS).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
-        </select>
-        <div onClick={() => this.remove(member.login)} style={css(`${DIALOG_BUTTON};color:var(--danger)`)}>Remove</div>
+        {roleSelect(member.role, this.state.busy, (role) => this.setRole(member.login, role))}
+        <div onClick={() => this.remove(member.login)} style={css(`${ROW_BUTTON};color:var(--danger)`)}>Remove</div>
       </div>
     );
   }
@@ -163,8 +186,8 @@ export class AccessWindow extends React.Component {
             <div style={css(`font:400 12px/1.6 ${SANS};color:var(--text-muted)`)}>{adminLine(list.admin)}</div>
           )}
           {list && (
-            <label style={css(`display:flex;align-items:center;gap:8px;font:500 12.5px ${SANS};cursor:pointer`)}>
-              <input type="checkbox" checked={!!list.guest} disabled={this.state.busy}
+            <label style={css(GUEST)}>
+              <input type="checkbox" checked={!!list.guest} disabled={this.state.busy} style={css(`${CHECK};margin-top:2px`)}
                      onChange={(event) => this.setGuest(event.target.checked)} />
               {GUEST_LABEL}
             </label>
@@ -181,10 +204,8 @@ export class AccessWindow extends React.Component {
                    onChange={(event) => this.setState({ login: event.target.value })}
                    onKeyDown={(event) => { if (event.key === 'Enter') this.add(); }}
                    style={css(`${DIALOG_FIELD};flex:1;min-width:0`)} />
-            <select value={role} style={css(SELECT)} onChange={(event) => this.setState({ role: event.target.value })}>
-              {Object.keys(ROLE_LABELS).map((value) => <option key={value} value={value}>{ROLE_LABELS[value]}</option>)}
-            </select>
-            <div onClick={this.add} style={css(DIALOG_BUTTON)}>Add</div>
+            {roleSelect(role, false, (value) => this.setState({ role: value }))}
+            <div onClick={this.add} style={css(ROW_BUTTON)}>Add</div>
           </div>
           <div style={css(failed ? `font:400 11px/1.5 ${SANS};color:var(--danger)` : 'display:none')}>{failed}</div>
           <div style={css('display:flex;justify-content:flex-end')}>
