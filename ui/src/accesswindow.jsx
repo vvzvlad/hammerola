@@ -62,9 +62,15 @@ const lostAccess = (error) => error instanceof AccountRefused && (error.status =
 
 // The role dropdown is drawn as the Login field is. A native select is grey
 // and bevelled in Safari and as wide as the option chosen, so its own look is
-// turned off, its box has one width in every row (a member's row and the Add row
-// line up in columns) and the arrow is drawn over it.
-const SELECT_BOX = 'position:relative;flex:none;width:184px';
+// turned off and the arrow is drawn over it. A member's row and the Add row are
+// built alike (`ROW`, `ROW_FIRST`), so their dropdowns line up in columns.
+const SELECT_BOX = 'position:relative;flex:1 0 184px';
+// A row: the login, the dropdown, the button. When the three do not fit (a
+// phone), the login takes a line of its own and the dropdown and the button go
+// under it, the dropdown filling the line, rather than the login squeezing to a
+// few letters.
+const ROW = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px';
+const ROW_FIRST = 'flex:1 1 120px;min-width:0';
 const SELECT = `${DIALOG_FIELD};width:100%;padding-right:28px;appearance:none;-webkit-appearance:none;`
   + `font:500 12px ${SANS};cursor:pointer`;
 const ARROW = 'position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;'
@@ -166,8 +172,8 @@ export class AccessWindow extends React.Component {
 
   row(member) {
     return (
-      <div key={member.login} style={css('display:flex;align-items:center;gap:8px')}>
-        <span style={css(`flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 12.5px ${SANS}`)}>
+      <div key={member.login} style={css(ROW)}>
+        <span style={css(`${ROW_FIRST};overflow:hidden;text-overflow:ellipsis;font:500 12.5px ${SANS}`)}>
           {member.login}
         </span>
         {roleSelect(member.role, this.state.busy, (role) => this.setRole(member.login, role))}
@@ -199,11 +205,11 @@ export class AccessWindow extends React.Component {
           {lost && (
             <div style={css(`font:400 12px ${SANS};color:var(--text-muted)`)}>{LOST_ACCESS}</div>
           )}
-          <div style={css(lost ? 'display:none' : 'display:flex;align-items:center;gap:8px;margin-top:6px')}>
+          <div style={css(lost ? 'display:none' : `${ROW};margin-top:6px`)}>
             <input type="text" placeholder="Login" value={login} autoComplete="off" spellCheck="false"
                    onChange={(event) => this.setState({ login: event.target.value })}
                    onKeyDown={(event) => { if (event.key === 'Enter') this.add(); }}
-                   style={css(`${DIALOG_FIELD};flex:1;min-width:0`)} />
+                   style={css(`${DIALOG_FIELD};${ROW_FIRST}`)} />
             {roleSelect(role, false, (value) => this.setState({ role: value }))}
             <div onClick={this.add} style={css(ROW_BUTTON)}>Add</div>
           </div>
