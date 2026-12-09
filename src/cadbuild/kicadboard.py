@@ -329,9 +329,10 @@ def load(path, solder=False):
     drawn, said_solder = {}, ""
     if solder:
         soldering = time.monotonic()
+        nothing = (np.zeros((0, 3)), np.zeros((0, 3), dtype=int))
         made, wanted, skipped = kicadsolder.solder(
-            fitted, metal, pads[0][:2] if pads else (np.zeros((0, 3)), np.zeros((0, 3), dtype=int)),
-            thickness)
+            fitted, metal, pads[0][:2] if pads else nothing, thickness,
+            *(meshes[layer][:2] if layer in meshes else nothing for layer in ("copper", "mask")))
         drawn = {reference: _joined(pieces) for reference, pieces in made.items()}
         said_solder = (f"; solder on {wanted - len(skipped)} of {wanted} pads "
                        f"({len(skipped)} skipped) in {time.monotonic() - soldering:.1f} s")

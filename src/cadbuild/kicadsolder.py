@@ -1,25 +1,33 @@
 """The solder `kicadboard.load` draws on a board: a fillet on each pasted SMD
 pad of a fitted part, from the pad's edge up to where the part's terminal
 stands on it, and a ring round each plated through-hole pin on the side its
-lead comes out of.
+lead comes out of. Molten solder wets all the copper it can reach and nothing
+else, so each soldered pad is also covered by a flat film over its exposed
+copper -- the copper the solder mask leaves bare, tracks entering the pad
+included -- and the fillet stops where the mask does.
 
 Evgeny Boger's pcb-visualizer (github.com/wirenboard/pcb-visualizer,
 `pcbviz/solder.py`), ported to the board frame (mm, z up) and to whole arrays:
 
   * A pad's outline is its face in the pad layer KiCad exported (`_lands`),
-    whatever its shape, a hair inside (`MARGIN`); its copper's height is
-    measured from the same faces, one for each side.
+    whatever its shape; its copper's height is measured from the same faces,
+    one for each side. Its wetted region (`_wetted`) is the exposed copper of
+    its side -- the board's copper faces less the mask's, within `REACH` of the
+    pad -- that is connected to the outline.
   * Where the terminal stands: the part's metal (`is_metal_color`) is cut by a
     plane at each of `HEIGHTS` over the pad (`_section`), and a cut that
     covers `CONTACT_SHARE` of the outline is a contact. The lowest has to be
     no higher than `FIRST_CONTACT`; a lead climbs to the highest contact still
     `LEAD_SHARE` of the lowest's area, a chip's end cap to the highest under
     `END_CAP_SHARE` of the highest contact's height (`_choose`).
-  * The fillet covers the outline outside the contact, in bands growing from
-    it (`BANDS`), its height H (a / (a + c))^2 at a point a from the outline's
-    edge and c from the contact: H at the terminal, nothing at the pad's edge.
+  * The fillet covers the outline, cut to the wetted region, outside the
+    contact, in bands growing from it (`BANDS`), its height H (a / (a + c))^2
+    at a point a from the outline's edge and c from the contact: H at the
+    terminal, nothing at the pad's edge.
   * A through-hole pin gets Boger's ring (`_rings`): from the pad's edge at
     nothing up to the pin, concave, on the side opposite its footprint's.
+  * Every pad that got a fillet or a ring gets a film (`_film`) over its whole
+    wetted region, `FILM_LIFT` over the copper, under the fillet.
 """
 
 import math
@@ -47,9 +55,9 @@ END_CAP_SHARE = 0.6
 END_CAP_PREFIX = "R"
 END_CAP_PACKAGE = "4X0603"
 END_CAP_PACKAGES = ("R_Array_Convex_", "R_Array_Concave_")
-# How far inside the pad's edge its outline is: this, in mm, or this share of
-# the pad's smaller side if that is less.
-MARGIN, MARGIN_SHARE = 0.018, 0.025
+# How far round a pad, in mm, the exposed copper is looked for: solder wets a
+# track or a zone no further than this.
+REACH = 0.3
 # The grid the cuts' points are put on, in mm, so the segments of one loop
 # meet end to end.
 SECTION_GRID = 3
@@ -78,6 +86,8 @@ SEGMENT_MIN = 1e-7
 SLOPE_STEP = 0.002
 # How far over the pad's copper the fillet starts, in mm.
 LIFT = 0.003
+# How far over the pad's copper the film starts, in mm: under the fillet.
+FILM_LIFT = LIFT / 2
 # A ring: its radius this share of the pad's smaller side, its hole this
 # share of the drill or RING_HOLE_SHARE of its radius if that is less, its
 # height this share of its radius up to RING_HEIGHT mm.
@@ -100,13 +110,15 @@ def is_metal_color(color):
     return bool(neutral or gold)
 
 
-def solder(fitted, metal, copper, thickness):
+def solder(fitted, metal, copper, thickness, board_copper, mask):
     """The solder of the `fitted` footprints, in the board frame.
 
     `fitted` is (reference, side, package, pads) of each footprint whose part
     is in the GLB, `pads` all of its pads as `kicadboard._footprints` reads
     them; `metal` {reference: [(vertices, faces), ...]}, the metal of its part;
-    `copper` (vertices, faces), the pad layer's outer faces.
+    `copper` (vertices, faces), the pad layer's outer faces; `board_copper`
+    and `mask` (vertices, faces) each, all the board's copper and its solder
+    mask, empty when the board has none.
 
     -> ({reference: [(vertices, faces, normals), ...]}, the number of pads
     that should have solder, [(reference, pad number)] of those that got
@@ -127,6 +139,12 @@ def solder(fitted, metal, copper, thickness):
         outlines, tree = lands[side]
         centres = np.array([(pad["x"], pad["y"]) for *_, pad in smd]).reshape(-1, 2)
         found = dict(zip(*tree.query(shapely.points(centres), predicate="intersects").tolist()))
+        # The hole is not in the pad layer, so a pin's land is found by a disc
+        # half way across its annulus.
+        radii = np.array([(pad["drill"] + min(pad["size"])) / 4 for _, pad in tht])
+        pins = shapely.buffer(shapely.points(np.array(
+            [(pad["x"], pad["y"]) for _, pad in tht]).reshape(-1, 2)), radii)
+        pin_lands = dict(zip(*tree.query(pins, predicate="intersects").tolist()))
         parts = {}
         for index, (reference, package, count, pad) in enumerate(smd):
             at = found.get(index)
@@ -135,16 +153,25 @@ def solder(fitted, metal, copper, thickness):
                 skipped.append((reference, pad["number"]))
             elif at not in parts.setdefault(reference, {}):
                 wanted += 1
-                parts[reference][at] = (outlines[at], package, count, pad)
+                parts[reference][at] = (package, count, pad)
+        bare, covered = _surface(*board_copper, side, thickness), _surface(*mask, side, thickness)
+        wet = {at: _wetted(outlines[at], bare, covered) for at in
+               {at for found_lands in parts.values() for at in found_lands}
+               | set(pin_lands.values())}
         for reference, found_lands in parts.items():
-            made, missed = _fillets(list(found_lands.values()), metal.get(reference, []),
-                                    levels[side], sign, reference)
+            made, missed = _fillets([(outlines[at], wet[at], *rest) for at, rest in found_lands.items()],
+                                    metal.get(reference, []), levels[side], sign, reference)
             if made:
                 pieces.setdefault(reference, []).extend(made)
             skipped += [(reference, number) for number in missed]
         wanted += len(tht)
-        for reference, ring in _rings(tht, levels[side], sign):
+        filmed = set()
+        for index, (reference, ring) in enumerate(_rings(tht, levels[side], sign)):
             pieces.setdefault(reference, []).append(ring)
+            at = pin_lands.get(index)
+            if at is not None and (reference, at) not in filmed and not wet[at].is_empty:
+                filmed.add((reference, at))
+                pieces[reference].append(_film(wet[at], levels[side], sign))
     return pieces, wanted, skipped
 
 
@@ -158,45 +185,72 @@ def _pasted(pad):
     return None
 
 
-def _lands(vertices, faces, thickness):
-    """The pads' copper on each side, from the pad layer's outer faces:
-    ({side: its height}, {side: (its outlines, an STRtree of them)}), the
-    faces of a side unioned, so pads that overlap are one outline."""
+def _faces_on(vertices, faces, side, thickness):
+    """The faces of a layer on one side of the laminate (over it for "F",
+    under it for "B") that have an area in the plane, as corners, n x 3 x 3."""
     corners = vertices[faces]
     z = corners[:, :, 2].mean(axis=1)
     edge = corners[:, 1:, :2] - corners[:, :1, :2]
     area = edge[:, 0, 0] * edge[:, 1, 1] - edge[:, 0, 1] * edge[:, 1, 0]
+    return corners[((z > thickness) if side == "F" else (z < 0)) & (area != 0)]
+
+
+def _lands(vertices, faces, thickness):
+    """The pads' copper on each side, from the pad layer's outer faces:
+    ({side: its height}, {side: (its outlines, an STRtree of them)}), the
+    faces of a side unioned, so pads that overlap are one outline."""
     levels, lands = {}, {}
-    for side, on in (("F", z > thickness), ("B", z < 0)):
-        on &= area != 0
-        if not on.any():
+    for side in ("F", "B"):
+        corners = _faces_on(vertices, faces, side, thickness)
+        if not len(corners):
             continue
-        heights = corners[on][:, :, 2]
+        heights = corners[:, :, 2]
         levels[side] = float(heights.max() if side == "F" else heights.min())
-        outlines = shapely.get_parts(shapely.union_all(shapely.polygons(corners[on][:, :, :2])))
+        outlines = shapely.get_parts(shapely.union_all(shapely.polygons(corners[:, :, :2])))
         lands[side] = (outlines, shapely.STRtree(outlines))
     return levels, lands
 
 
-def _fillets(lands, pieces, level, sign, reference):
-    """The fillets of one part's pads on one side: ([(vertices, faces,
-    normals)], [the numbers of the pads that got none]).
+def _surface(vertices, faces, side, thickness):
+    """The faces of a layer on one side of the laminate as polygons, with an
+    STRtree of them: (polygons, tree)."""
+    polygons = shapely.polygons(_faces_on(vertices, faces, side, thickness)[:, :, :2])
+    return polygons, shapely.STRtree(polygons)
 
-    `lands` is (outline, package, the footprint's pad count, pad) for each
-    pad, `pieces` the part's metal, `level` the copper's height there and
-    `sign` 1 over the top, -1 under the bottom."""
-    outlines, sizes, end_cap = np.empty(len(lands), dtype=object), [], []
-    for row, (outline, package, count, pad) in enumerate(lands):
+
+def _wetted(land, bare, covered):
+    """The region solder on the pad `land` wets: the copper of `bare` within
+    `REACH` of it, less the mask of `covered` (each (polygons, tree) as
+    `_surface` makes them), as far as it is connected to the pad."""
+    window = shapely.buffer(land, REACH, join_style="mitre")
+    copper = shapely.intersection(
+        shapely.union_all(bare[0][bare[1].query(window, predicate="intersects")]), window)
+    exposed = shapely.difference(
+        copper, shapely.union_all(covered[0][covered[1].query(window, predicate="intersects")]))
+    parts = shapely.get_parts(exposed)
+    return shapely.union_all(parts[shapely.area(shapely.intersection(parts, land)) > 0])
+
+
+def _fillets(lands, pieces, level, sign, reference):
+    """The fillets of one part's pads on one side, each with its film: ([(vertices,
+    faces, normals)], [the numbers of the pads that got none]).
+
+    `lands` is (outline, wetted region, package, the footprint's pad count,
+    pad) for each pad, `pieces` the part's metal, `level` the copper's height
+    there and `sign` 1 over the top, -1 under the bottom. A fillet's outline
+    is the pad's, cut to its wetted region."""
+    bases, wetted = np.empty(len(lands), dtype=object), np.empty(len(lands), dtype=object)
+    sizes, end_cap = [], []
+    for row, (outline, region, package, count, pad) in enumerate(lands):
         if pad["shape"] == "custom":
             low_x, low_y, high_x, high_y = outline.bounds
             sizes.append((high_x - low_x, high_y - low_y))
         else:
             sizes.append(pad["size"])
-        outlines[row] = outline
+        bases[row], wetted[row] = outline, region
         end_cap.append((reference.startswith(END_CAP_PREFIX) and count == 2)
                        or package == END_CAP_PACKAGE or package.startswith(END_CAP_PACKAGES))
-    margins = np.minimum(MARGIN, np.min(sizes, axis=1) * MARGIN_SHARE)
-    outlines = shapely.buffer(outlines, -margins, join_style="mitre")
+    outlines = shapely.intersection(bases, wetted)
     areas = shapely.area(outlines)
     triangles = _near(pieces, outlines, sizes, level, sign)
     contacts = np.empty((len(lands), len(HEIGHTS)), dtype=object)
@@ -218,6 +272,7 @@ def _fillets(lands, pieces, level, sign, reference):
             missed.append(pad["number"])
             continue
         made.append(_fillet(outline, contact, HEIGHTS[chosen], size, level, sign))
+        made.append(_film(wetted[row], level, sign))
     return made, missed
 
 
@@ -292,11 +347,7 @@ def _fillet(outline, contact, height, size, level, sign):
     inner[0], inner[1:] = contact, grown[:-1]
     bands = shapely.difference(grown, inner)
     bands = shapely.set_precision(shapely.segmentize(bands, step), FILLET_GRID)
-    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(bands))
-    rings = shapely.get_exterior_ring(triangles)
-    corners = shapely.get_coordinates(rings).reshape(-1, 4, 2)[:, :3]
-    points, faces = np.unique(corners.reshape(-1, 2), axis=0, return_inverse=True)
-    faces = faces.reshape(-1, 3)
+    points, faces = _triangulate(bands)
     edge = shapely.boundary(outline)
 
     def rise(at):
@@ -318,10 +369,34 @@ def _fillet(outline, contact, height, size, level, sign):
                                np.full(count, float(sign))])
     normals /= np.linalg.norm(normals, axis=1)[:, None]
     vertices = np.column_stack([points, level + sign * (LIFT + up)])
+    return vertices, _face_away(points, faces, sign), normals
+
+
+def _triangulate(regions):
+    """The constrained Delaunay triangles of `regions`, a geometry or an
+    array of them: (their distinct points, their faces)."""
+    triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(regions))
+    corners = shapely.get_coordinates(shapely.get_exterior_ring(triangles)).reshape(-1, 4, 2)[:, :3]
+    points, faces = np.unique(corners.reshape(-1, 2), axis=0, return_inverse=True)
+    return points, faces.reshape(-1, 3)
+
+
+def _face_away(points, faces, sign):
+    """`faces` over `points` (n x 2), each turned to face up when `sign` is 1,
+    down when -1."""
     a, b, c = (points[faces[:, i]] for i in range(3))
     turn = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     faces[turn * sign < 0] = faces[turn * sign < 0, ::-1]
-    return vertices, faces, normals
+    return faces
+
+
+def _film(region, level, sign):
+    """The flat film over a pad's wetted `region`, `FILM_LIFT` over the copper
+    at `level`: its (vertices, faces, normals), facing away from the board."""
+    points, faces = _triangulate(region)
+    vertices = np.column_stack([points, np.full(len(points), level + sign * FILM_LIFT)])
+    normals = np.tile([0.0, 0.0, float(sign)], (len(points), 1))
+    return vertices, _face_away(points, faces, sign), normals
 
 
 def _rings(group, level, sign):
