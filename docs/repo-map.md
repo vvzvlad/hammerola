@@ -345,7 +345,8 @@
 - `src/cadbuild/kicadsolder.py` — the solder `kicadboard.load(…, solder=True)` draws on a board
   (`Board.solder`, the `<prefix>_solder` record): a fillet on each pasted SMD pad
   of a fitted part, up to where the part's metal stands on the pad, and a ring
-  round each through-hole pin. Evgeny Boger's `pcbviz/solder.py`
+  round each through-hole pin, the solder covering the exposed copper of each
+  soldered pad and stopping at the mask. Evgeny Boger's `pcbviz/solder.py`
   (github.com/wirenboard/pcb-visualizer) in the board frame, on whole arrays of
   shapely geometry: his per-point loops took nine minutes on Wiren Board 8's main
   board, which a hub build cannot spend

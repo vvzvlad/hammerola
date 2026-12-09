@@ -722,17 +722,24 @@ def test_each_pasted_pad_of_a_fitted_part_has_a_fillet_on_its_copper(loaded):
     from the board. J1's pins have their rings; the DNP R2 and J2 and the
     mounting holes, which have no model, have nothing."""
     import numpy as np
+    import shapely
 
     board, _, _ = loaded
     assert sorted(board.solder) == ["C1", "J1", "R1"]
     heights = board.pads[0][0][board.pads[0][1]][:, :, 2]
     for reference, sign in (("R1", 1), ("C1", -1)):
         vertices, faces, normals = board.solder[reference]
-        copper = _pad_faces(board, board.footprints[reference].side)
         rise = (vertices[:, 2] - (heights.max() if sign > 0 else heights.min())) * sign
-        assert rise.min() == pytest.approx(kicadsolder.LIFT, abs=1e-9), reference
+        # The film lies flat at FILM_LIFT, the fillet starts at LIFT above it.
+        assert rise.min() == pytest.approx(kicadsolder.FILM_LIFT, abs=1e-9), reference
+        assert rise[rise > kicadsolder.FILM_LIFT + 1e-9].min() == pytest.approx(
+            kicadsolder.LIFT, abs=1e-9), reference
         assert kicadsolder.HEIGHTS[0] < rise.max() <= kicadsolder.HEIGHTS[-1] + kicadsolder.LIFT
-        assert all(_over(copper, point).any() for point in vertices[:, :2]), reference
+        # The fillet's points are on a 1e-5 mm grid, so a little slack.
+        copper = shapely.buffer(shapely.union_all(shapely.polygons(
+            _pad_faces(board, board.footprints[reference].side))), 1e-4)
+        fillet = vertices[rise > kicadsolder.FILM_LIFT + 1e-9]
+        assert shapely.contains_xy(copper, *fillet[:, :2].T).all(), reference
         for pad in board.footprints[reference].pads.values():
             assert (np.hypot(*(vertices[:, :2] - (pad.x, pad.y)).T) < 0.5).sum() > 20, (
                 reference, pad)
@@ -750,6 +757,11 @@ def test_a_through_hole_pin_has_a_ring_on_the_far_side(loaded):
     board, _, _ = loaded
     vertices, faces, normals = board.solder["J1"]
     level = board.pads[0][0][board.pads[0][1]][:, :, 2].min()
+    # Each pad's film lies flat under the ring, FILM_LIFT from the copper.
+    ring = ~np.isclose(vertices[:, 2], level - kicadsolder.FILM_LIFT, atol=1e-9)
+    assert not ring.all()
+    flat = vertices
+    vertices = vertices[ring]
     radius = 1.7 * kicadsolder.RING_SHARE
     hole = min(1 * kicadsolder.RING_DRILL_SHARE, radius * kicadsolder.RING_HOLE_SHARE)
     height = min(kicadsolder.RING_HEIGHT, radius * kicadsolder.RING_HEIGHT_SHARE)
@@ -760,9 +772,51 @@ def test_a_through_hole_pin_has_a_ring_on_the_far_side(loaded):
     assert across.min() == pytest.approx(hole) and across.max() == pytest.approx(radius)
     for pin in pins:
         assert (np.hypot(*(vertices[:, :2] - pin).T) <= radius + 1e-9).sum() == len(vertices) / 2
-    corners = vertices[faces]
+    corners = flat[faces]
     turn = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     assert (turn[:, 2] < 0).all() and (normals[:, 2] <= 0).all()
+
+
+def _bare(mesh, side, thickness):
+    """A mesh tuple's faces with an area on one side of the laminate, as a
+    union."""
+    import shapely
+
+    corners = kicadsolder._faces_on(mesh[0], mesh[1], side, thickness)
+    return shapely.union_all(shapely.polygons(corners[:, :, :2]))
+
+
+def _footprint(vertices, faces):
+    """The xy area a solder mesh covers."""
+    import shapely
+
+    return shapely.union_all(shapely.polygons(vertices[faces][:, :, :2]))
+
+
+def test_solder_covers_the_exposed_copper_of_each_soldered_pad_and_not_the_mask(loaded):
+    """R1 on the top, C1 on the bottom, J1's ring on the bottom: the copper
+    within 0.3 mm of a pad that the solder mask leaves bare and that is
+    connected to the pad is under solder, and no solder lies over the mask."""
+    import shapely
+
+    board, _, _ = loaded
+    for reference, side in (("R1", "F"), ("C1", "B"), ("J1", "B")):
+        copper = _bare(board.meshes["copper"], side, board.thickness)
+        mask = _bare(board.meshes["mask"], side, board.thickness)
+        lands = shapely.get_parts(shapely.union_all(shapely.polygons(
+            _pad_faces(board, side))))
+        solder = _footprint(*board.solder[reference][:2])
+        assert shapely.intersection(solder, mask).area < 1e-4, reference
+        for pad in board.footprints[reference].pads.values():
+            point = shapely.Point(pad.x, pad.y)
+            land = lands[int(shapely.distance(lands, point).argmin())]
+            window = shapely.buffer(land, kicadsolder.REACH, join_style="mitre")
+            exposed = shapely.get_parts(shapely.difference(
+                shapely.intersection(copper, window), mask))
+            wetted = shapely.union_all(exposed[shapely.area(
+                shapely.intersection(exposed, land)) > 1e-4])
+            assert wetted.area > 0.1, (reference, pad)
+            assert shapely.difference(wetted, solder).area < 1e-4, (reference, pad)
 
 
 def test_the_solder_record_is_what_board_solder_holds(loaded):
@@ -827,14 +881,19 @@ def _lead(x):
     return vertices, faces
 
 
+def _nothing():
+    """A layer with no faces: (vertices, faces)."""
+    import numpy as np
+
+    return np.zeros((0, 3)), np.zeros((0, 3), dtype=int)
+
+
 def test_a_board_without_a_pad_layer_has_no_solder_and_skips_every_pad():
     """A GLB with no pads: nothing to draw on, and each pad that should have
     solder is counted as skipped rather than failing the build."""
-    import numpy as np
-
     pads = [_pad("1", 0.0, ["F.Cu", "F.Paste"]), _pad("2", 3.0, ["*.Cu"], kind="thru_hole", drill=1.0)]
-    empty = (np.zeros((0, 3)), np.zeros((0, 3), dtype=int))
-    assert kicadsolder.solder([("U1", "F", "SOIC", pads)], {}, empty, 1.6) == (
+    assert kicadsolder.solder([("U1", "F", "SOIC", pads)], {}, _nothing(), 1.6,
+                              _nothing(), _nothing()) == (
         {}, 2, [("U1", "1"), ("U1", "2")])
 
 
@@ -846,8 +905,9 @@ def test_only_a_pad_with_copper_and_paste_on_one_side_gets_a_fillet():
             _pad("3", 4.0, ["F.Cu", "B.Paste"])]
     metal = {"U1": [_lead(x) for x in (0.0, 2.0, 4.0)]}
     made, wanted, skipped = kicadsolder.solder([("U1", "F", "SOIC", pads)], metal,
-                                               _copper(0.0, 2.0, 4.0), 1.6)
-    assert (wanted, skipped, len(made["U1"])) == (1, [], 1)
+                                               _copper(0.0, 2.0, 4.0), 1.6,
+                                               _copper(0.0, 2.0, 4.0), _nothing())
+    assert (wanted, skipped, len(made["U1"])) == (1, [], 2)
     assert made["U1"][0][0][:, 0].max() <= 0.5
 
 
@@ -857,6 +917,94 @@ def test_a_custom_pad_climbs_by_its_copper_s_size_not_its_anchor_s():
     would have stopped it at 0.04."""
     pad = _pad("1", 0.0, ["F.Cu", "F.Paste"], shape="custom", size=(0.1, 0.1))
     made, _, _ = kicadsolder.solder([("U1", "F", "QFN", [pad])], {"U1": [_lead(0.0)]},
-                                    _copper(0.0), 1.6)
+                                    _copper(0.0), 1.6, _copper(0.0), _nothing())
     vertices = made["U1"][0][0]
     assert vertices[:, 2].max() - LEVEL - kicadsolder.LIFT == pytest.approx(0.28)
+
+
+def _quads(*boxes, z=LEVEL):
+    """Flat rectangles (x0, y0, x1, y1) at height z: (vertices, faces)."""
+    import numpy as np
+
+    vertices = np.array([(x, y, z) for x0, y0, x1, y1 in boxes
+                         for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
+    faces = np.array([face for i in range(0, len(vertices), 4)
+                      for face in ([i, i + 1, i + 2], [i, i + 2, i + 3])])
+    return vertices, faces
+
+
+def _plate(opening, window=(-1.5, -2.0, 2.5, 2.0)):
+    """A solder mask over the 4 x 4 mm `window` with `opening` (x0, y0, x1, y1)
+    in it: four strips round the opening."""
+    x0, y0, x1, y1 = opening
+    low_x, low_y, high_x, high_y = window
+    return _quads((low_x, low_y, x0, high_y), (x1, low_y, high_x, high_y),
+                  (x0, low_y, x1, y0), (x0, y1, x1, high_y), z=LEVEL + 0.01)
+
+
+def _solder_of(copper, mask, pads=(0.0,)):
+    """The solder of 1.0 x 0.6 mm pads at `pads`, a lead on the first alone,
+    over `copper` and under `mask`, both (vertices, faces): (the pieces, the
+    xy area they cover)."""
+    made, _, _ = kicadsolder.solder(
+        [("U1", "F", "SOIC", [_pad(str(n), x, ["F.Cu", "F.Paste"])
+                              for n, x in enumerate(pads)])],
+        {"U1": [_lead(pads[0])]}, _copper(*pads), 1.6, copper, mask)
+    return made["U1"], _footprint(*kicadboard._joined(made["U1"])[:2])
+
+
+def test_solder_wets_the_exposed_track_in_the_mask_opening_and_the_whole_pad():
+    """A pad with a 0.2 mm track leaving it to x = 2, the mask's opening the
+    pad's box grown 0.1 mm: the solder covers the pad and the stub of track
+    in the opening, with no gold left, and none past it."""
+    import shapely
+
+    pad = shapely.box(-0.5, -0.3, 0.5, 0.3)
+    track = shapely.box(0.4, -0.1, 2.0, 0.1)
+    opening = (-0.6, -0.4, 0.6, 0.4)
+    pieces, solder = _solder_of(
+        _quads((-0.5, -0.3, 0.5, 0.3), (0.4, -0.1, 2.0, 0.1)), _plate(opening))
+    exposed = shapely.intersection(shapely.union(pad, track), shapely.box(*opening))
+    assert shapely.difference(exposed, solder).area < 1e-6
+    assert shapely.difference(solder, exposed).area < 1e-6
+    # The fillet stays on the pad: the track's stub is the film's alone.
+    assert pieces[0][0][:, 0].max() <= 0.5 + 1e-9
+
+
+def test_solder_stops_at_a_mask_that_covers_the_ends_of_the_pad():
+    """The mask's opening 0.1 mm short of the pad's ends: the solder stays
+    inside the opening, over the copper it leaves bare, and fills it."""
+    import shapely
+
+    opening = (-0.4, -0.4, 0.4, 0.4)
+    _, solder = _solder_of(_quads((-0.5, -0.3, 0.5, 0.3)), _plate(opening))
+    exposed = shapely.box(-0.4, -0.3, 0.4, 0.3)
+    assert shapely.difference(exposed, solder).area < 1e-6
+    assert shapely.difference(solder, exposed).area < 1e-6
+
+
+def test_solder_does_not_wet_a_neighbour_pad_under_the_same_mask_opening():
+    """Two pads 0.2 mm apart under one opening, a lead on the first alone: the
+    second's copper is exposed and near, but is not connected to the first."""
+    import shapely
+
+    boxes = ((-0.5, -0.3, 0.5, 0.3), (0.7, -0.3, 1.7, 0.3))
+    _, solder = _solder_of(_quads(*boxes), _plate((-0.6, -0.4, 1.8, 0.4)), pads=(0.0, 1.2))
+    assert shapely.intersection(solder, shapely.box(*boxes[1])).area < 1e-6
+    assert shapely.difference(shapely.box(*boxes[0]), solder).area < 1e-6
+
+
+def test_solder_wets_a_track_no_further_than_reach_from_the_pad():
+    """A bare 0.2 mm track leaving the pad to x = 3: the solder ends 0.3 mm
+    past the pad's edge."""
+    import shapely
+
+    _, solder = _solder_of(_quads((-0.5, -0.3, 0.5, 0.3), (0.4, -0.1, 3.0, 0.1)),
+                                _nothing())
+    reach = kicadsolder.REACH
+    assert reach == 0.3
+    expected = shapely.intersection(
+        shapely.union(shapely.box(-0.5, -0.3, 0.5, 0.3), shapely.box(0.4, -0.1, 3.0, 0.1)),
+        shapely.box(-0.5 - reach, -0.3 - reach, 0.5 + reach, 0.3 + reach))
+    assert shapely.difference(expected, solder).area < 1e-6
+    assert shapely.difference(solder, expected).area < 1e-6

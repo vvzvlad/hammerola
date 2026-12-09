@@ -128,7 +128,8 @@ def parts():
   `<prefix>_solder` (a board loaded with `solder=True`, below), the solder of the fitted
   parts in solder grey: a fillet on each SMD
   pad with paste, from the pad's edge up to where the part's lead or end cap stands on
-  it, and a ring round each through-hole pin on the side it comes out of; these are
+  it, and a ring round each through-hole pin on the side it comes out of; the solder
+  covers the exposed copper of each soldered pad and stops at the mask; these are
   kind `mock`, which no gate sees. Everything is already moved by `at`; to show the
   board elsewhere in a view, give every one of its records the same `at` there. DNP
   parts are left out.
