@@ -54,9 +54,7 @@ render, not on `check_schematic_overlaps`. Net names in English, never translite
 
 A test pad on a net that already reaches an external terminal block, header or pad row
 is redundant: skip such nets. Contacts a probe cannot reach (fine-pitch connector pins,
-a soldered board-to-board joint) do not count as access. On a board
-under the probe contract (the `probe-bench` skill) the skip does not apply: the
-bench's head lands only on its probe groups and never reaches a connector's pins.
+a soldered board-to-board joint) do not count as access.
 
 ### Annotation and the netlist gate
 
