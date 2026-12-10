@@ -58,6 +58,9 @@ END_CAP_PACKAGES = ("R_Array_Convex_", "R_Array_Concave_")
 # How far round a pad, in mm, the exposed copper is looked for: solder wets a
 # track or a zone no further than this.
 REACH = 0.3
+# The grid, in mm, an overlay of the layers' faces is done again on when it
+# fails in double precision (`_overlay`). A nanometre, KiCad's own unit.
+LAYER_GRID = 1e-6
 # The grid the cuts' points are put on, in mm, so the segments of one loop
 # meet end to end.
 SECTION_GRID = 3
@@ -206,7 +209,7 @@ def _lands(vertices, faces, thickness):
             continue
         heights = corners[:, :, 2]
         levels[side] = float(heights.max() if side == "F" else heights.min())
-        outlines = shapely.get_parts(shapely.union_all(shapely.polygons(corners[:, :, :2])))
+        outlines = shapely.get_parts(_overlay(shapely.union_all, shapely.polygons(corners[:, :, :2])))
         lands[side] = (outlines, shapely.STRtree(outlines))
     return levels, lands
 
@@ -223,12 +226,33 @@ def _wetted(land, bare, covered):
     `REACH` of it, less the mask of `covered` (each (polygons, tree) as
     `_surface` makes them), as far as it is connected to the pad."""
     window = shapely.buffer(land, REACH, join_style="mitre")
-    copper = shapely.intersection(
-        shapely.union_all(bare[0][bare[1].query(window, predicate="intersects")]), window)
-    exposed = shapely.difference(
-        copper, shapely.union_all(covered[0][covered[1].query(window, predicate="intersects")]))
+    copper = _overlay(shapely.intersection, _overlay(
+        shapely.union_all, bare[0][bare[1].query(window, predicate="intersects")]), window)
+    exposed = _overlay(shapely.difference, copper, _overlay(
+        shapely.union_all, covered[0][covered[1].query(window, predicate="intersects")]))
     parts = shapely.get_parts(exposed)
-    return shapely.union_all(parts[shapely.area(shapely.intersection(parts, land)) > 0])
+    return _overlay(shapely.union_all,
+                    parts[shapely.area(_overlay(shapely.intersection, parts, land)) > 0])
+
+
+def _overlay(operation, *geometries):
+    """`operation`, a shapely overlay, of `geometries` in double precision,
+    or on `LAYER_GRID` where GEOS fails in double precision: some faces of a
+    layer KiCad exported it cannot union so ("Ring edge missing"). On a grid
+    GEOS nodes polygons robustly, but takes about 1.5 times as long, and it
+    refuses input that mixes polygons and lines -- which the grid makes of a
+    sliver it collapses --, so of a result on the grid only its polygons are
+    kept."""
+    try:
+        return operation(*geometries)
+    except shapely.errors.GEOSException:
+        result = np.asarray(operation(*geometries, grid_size=LAYER_GRID), dtype=object)
+    kept = np.empty(result.shape, dtype=object)
+    for at, each in np.ndenumerate(result):
+        parts = shapely.get_parts(each)
+        kept[at] = shapely.multipolygons(
+            parts[shapely.get_type_id(parts) == shapely.GeometryType.POLYGON])
+    return kept if kept.ndim else kept[()]
 
 
 def _fillets(lands, pieces, level, sign, reference):
@@ -250,7 +274,7 @@ def _fillets(lands, pieces, level, sign, reference):
         bases[row], wetted[row] = outline, region
         end_cap.append((reference.startswith(END_CAP_PREFIX) and count == 2)
                        or package == END_CAP_PACKAGE or package.startswith(END_CAP_PACKAGES))
-    outlines = shapely.intersection(bases, wetted)
+    outlines = _overlay(shapely.intersection, bases, wetted)
     areas = shapely.area(outlines)
     triangles = _near(pieces, outlines, sizes, level, sign)
     contacts = np.empty((len(lands), len(HEIGHTS)), dtype=object)

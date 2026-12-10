@@ -1008,3 +1008,67 @@ def test_solder_wets_a_track_no_further_than_reach_from_the_pad():
         shapely.box(-0.5 - reach, -0.3 - reach, 0.5 + reach, 0.3 + reach))
     assert shapely.difference(expected, solder).area < 1e-6
     assert shapely.difference(solder, expected).area < 1e-6
+
+
+def test_an_overlay_done_again_on_the_grid_keeps_only_its_polygons():
+    """An intersection that fails in double precision is done on the layer
+    grid, where a copper face ending 0.3 nm inside the window collapses to a
+    line: the result, of one geometry or of each of an array, is its polygons
+    alone, which the next overlay accepts on the grid too -- there GEOS
+    refuses input that mixes polygons and lines."""
+    import numpy as np
+    import shapely
+
+    def on_grid_only(operation):
+        def overlay(*geometries, grid_size=None):
+            if grid_size is None:
+                raise shapely.errors.GEOSException("TopologyException: Ring edge missing")
+            return operation(*geometries, grid_size=grid_size)
+        return overlay
+
+    pad = shapely.box(-0.5, -0.3, 0.5, 0.3)
+    copper = shapely.union(pad, shapely.box(0.8 - 3e-7, -0.1, 1.2, 0.1))
+    window = shapely.box(-0.8, -0.6, 0.8, 0.6)
+    assert shapely.GeometryType.LINESTRING in shapely.get_type_id(
+        shapely.get_parts(shapely.intersection(copper, window, grid_size=kicadsolder.LAYER_GRID)))
+    cut = kicadsolder._overlay(on_grid_only(shapely.intersection), copper, window)
+    cuts = kicadsolder._overlay(on_grid_only(shapely.intersection), np.array([copper, pad]), window)
+    assert cuts.shape == (2,)
+    for each in (cut, *cuts):
+        left = kicadsolder._overlay(on_grid_only(shapely.difference), each, shapely.box(0, -1, 1, 1))
+        assert shapely.symmetric_difference(left, shapely.box(-0.5, -0.3, 0, 0.3)).area < 1e-9
+
+
+def test_solder_wets_a_pad_whose_copper_faces_fail_a_plain_union():
+    """The copper faces round one pad of MRMC7 v4.7 as KiCad exported them,
+    49 triangles GEOS cannot union in plain double precision ("Ring edge
+    missing"): on the layer grid they union, and the pad is wetted whole but
+    for the slivers where the pad layer's corners and the copper layer's are
+    tessellated apart. Whether the plain union fails depends on the order of
+    the faces, so they reach `_wetted` in the order the whole board's tree
+    gave them, and on the machine: it fails on the x86-64 the hub builds on,
+    not on arm64."""
+    import numpy as np
+    import shapely
+
+    class Saved:
+        """A tree that finds all its faces, in the order they were saved."""
+
+        def __init__(self, count):
+            self.count = count
+
+        def query(self, geometry, predicate=None):
+            return np.arange(self.count)
+
+    saved = np.load(FIXTURES / "wetted-ring-edge.npz")
+    land = shapely.Polygon(saved["land"])
+    copper = shapely.polygons(saved["triangles"])
+    try:
+        shapely.union_all(copper)
+    except shapely.errors.GEOSException:
+        pass
+    else:
+        pytest.skip("GEOS unions these faces in plain double precision on this machine")
+    wet = kicadsolder._wetted(land, (copper, Saved(len(copper))),
+                              (np.empty(0, dtype=object), Saved(0)))
+    assert shapely.difference(land, wet).area < 1e-4
