@@ -265,7 +265,8 @@ Run after routing and after every later edit that moves copper, on the saved boa
 Report the count per check in the hand-off. Pass = 0 findings, or each remaining
 finding listed with its location and the constraint that blocks the fix (e.g. the
 straight path would break a clearance). "Same count as before" is not a pass, and
-checking only that track ends sit on pad centres is not this gate.
+checking only that track ends sit on pad centres is not this gate. The checks marked
+advisory below do not count against the pass: report their counts; they need no fix.
 
 KiCad DRC part. Copy the .kicad_pcb and .kicad_pro to scratch, add to the copy's
 .kicad_dru (the project's rules, or `(version 1)` if there are none):
@@ -291,9 +292,9 @@ Script part (read the saved file with pcbnew; DRC has no check for these):
    runs along a pad axis (0°/90° to the pad), never diagonally out through the
    pad corner; round pads and vias may exit at any multiple of 45°. The first
    bend lies at least half the track width outside the pad copper.
-4. Jog: two equal opposite bends joined by a segment shorter than 1.5 mm.
-5. Same-net tracks crossing or overlapping; a loop in a net's track graph; a pad
-   wired to a via although another same-net via is at least 1 mm closer in a
+4. Advisory — jog: two equal opposite bends joined by a segment shorter than 1.5 mm.
+5. Same-net tracks crossing or overlapping. Advisory: a loop in a net's track graph;
+   a pad wired to a via although another same-net via is at least 1 mm closer in a
    straight line than the wired path.
 
 Fix by moving vias and parts first; add bends only where nothing can move.
@@ -444,8 +445,9 @@ A board with pours is not routed until these checks are measured on the saved bo
     whose drawing passes. If none passes, report the shortfall with its numbers as an
     open item.
 - Count the findings after every batch of edits (DRC errors, dangling, unconnected, and the
-  geometry-gate findings): `drc.sh`, `geocheck.py` with its JSON, then `scripts/delta.py`, which
-  prints what changed since the last batch and the count. If the count sets no new low for 3 batches, stop editing and hand
+  geometry-gate findings but the advisory ones): `drc.sh`, `geocheck.py` with its JSON, then
+  `scripts/delta.py`, which prints what changed since the last batch and the count; a new line
+  marked `[advisory]` needs no fix. If the count sets no new low for 3 batches, stop editing and hand
   back the open list with what blocks each item, usually placement: on the same placement
   more edit–check cycles do not converge (OmniRouting, arXiv 2608.04434: GPT-5-mini went
   from 18.4 to 23.7 steps and from 9.9 % to 6.8 % of nets routed).
@@ -496,7 +498,7 @@ These replace kicad-pcb rules 1, 5 and 10 and add rules 11 and 12.
 11. **Compute geometry in scripts.** Coordinates, rotations, pad maps and clearances
     come from `scripts/bq.py` or a script that prints numbers, not from long reasoning.
 12. **Gate edits on the check's exit status.** A check script exits non-zero on any
-    finding and is chained as `check && apply` with no pipe in between (or runs under
+    finding it requires fixed and is chained as `check && apply` with no pipe in between (or runs under
     `set -o pipefail`).
 
 ## Other changes to kicad-pcb text

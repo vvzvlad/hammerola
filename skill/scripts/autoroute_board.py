@@ -107,7 +107,9 @@ def summary(run, board):
         print("geocheck.py: FAILED, no geo.json; its stdout and stderr are in run/geo.log next to summary.txt")
     else:
         g = collections.Counter(f["kind"] for f in geo)
-        print(f"geocheck.py: findings {len(geo)}" + (" " + json.dumps(dict(sorted(g.items()))) if geo else ""))
+        adv = sum(1 for f in geo if f.get("advisory"))
+        print(f"geocheck.py: findings {len(geo) - adv}, advisory (need no fix) {adv}"
+              + (" " + json.dumps(dict(sorted(g.items()))) if geo else ""))
     if un:
         print("unrouted connections (KiCad)" + (", with fastroute's class from the draft diagnosis:" if diag else ":"))
     by_net = collections.defaultdict(list)

@@ -7,6 +7,7 @@ Pinned here:
   * a uuid that two findings share does not make them one on its own: every item must still lie within the
     distance limit (one board-edge segment against two different tracks is two findings);
   * the stop rule: three batches without a new low of the count print STOP, and a count of 0 never does;
+  * a gate finding geocheck.py marks advisory (jog, loop, detour) is listed but stays out of the count;
   * a state file kept for another board is refused and left as it was.
 
 The script is stdlib-only and is loaded from `skill/scripts/` by path; nothing here needs KiCad.
@@ -106,6 +107,16 @@ def test_stop_rule(run, counts, stop_runs):
     assert [k + 1 for k, l in enumerate(lines) if "STOP" in l] == stop_runs
     for c, l in zip(counts, lines):
         assert ("nothing is open" in l) == (c == 0)
+
+
+def gate(kind, x, advisory):
+    return {"kind": kind, "net": "/N", "x": x, "y": 0.0, "layer": "F.Cu", "msg": kind, "advisory": advisory}
+
+
+def test_advisory_gate_findings_stay_out_of_the_count(run):
+    out = run(report(errors(1)), [gate("jog", float(k), True) for k in range(5)] + [gate("direction", 9.0, False)])
+    assert "total: 7 findings; count = 1 DRC errors + 0 dangling + 0 unconnected + 1 geometry = 2" in out
+    assert "jog [advisory]" in out
 
 
 def test_state_of_another_board_is_refused(run):

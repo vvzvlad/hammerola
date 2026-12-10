@@ -61,14 +61,16 @@ Run `scripts/ready.sh <board>.kicad_pcb`. It copies the board with its `.kicad_p
 
 1. `drc.sh` — kicad-cli DRC with zone refill; fails on any error, dangling track or via, or
    unconnected item;
-2. `geocheck.py` — the script part of the track-geometry gate; fails on any finding;
+2. `geocheck.py` — the script part of the track-geometry gate; fails on any finding except
+   the advisory jog, loop and detour, which it only counts;
 3. `inv.py` — footprint inventory; fails if a fitted footprint is neither SMD nor THT.
 
 It exits 0 only when all three pass, and never touches the project. A pass is necessary, not
 sufficient: a board is "placed" or "routed" only against the Layout definition of done in
 `references/layout-rules.md`, with a count or measurement for every line. The DRC part of the
 track-geometry gate runs as `scripts/drc.sh <board> <rules.dru>` with the two `geo_*` rules from
-that gate in `<rules.dru>`. For the detailed per-segment report run `dump.py`, then `check.py`.
+that gate in `<rules.dru>`. For the detailed per-segment report run `dump.py`, then `check.py`; it is stricter than the gate,
+and its jogs, loops, detours and short segments need no fix.
 
 ## Assembly data
 
@@ -85,7 +87,7 @@ the interpreter they name: the hub's installer does not keep the executable bit.
 |---|---|---|
 | `ready.sh` | bash | Readiness gate: drc.sh, geocheck.py and inv.py on a copy |
 | `drc.sh` | bash, kicad-cli, python3 | DRC on a copy with a private KiCad config; optional extra rules file; exit 1 on errors, dangling tracks or vias, or unconnected items |
-| `geocheck.py` | KiCad Python | Track-geometry gate, checks 1–5; optional JSON of findings; exit 1 on any finding |
+| `geocheck.py` | KiCad Python | Track-geometry gate, checks 1–5; optional JSON of findings; exit 1 on any finding but the advisory jog, loop and detour |
 | `inv.py` | KiCad Python | Per footprint: side, position, SMD/THT/unspec, DNP and exclusion flags, model count, reference field; silk texts |
 | `dump.py` | KiCad Python | Board to JSON (pads with copper polygons, tracks, vias, zones with fills refilled in memory, edges, the board outline with its cut-outs, net classes, F/B silk) for check.py and creep.py |
 | `check.py` | python3 with shapely | Routing report: pad exits, track ends, angles and lengths, jogs, vias under silk or in courtyards, crossings, loops, detours; exit 1 on findings |

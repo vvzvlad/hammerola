@@ -1,8 +1,12 @@
-"""Track geometry gate, script part (layout-rules.md, checks 1-5): prints the finding count per kind.
-usage: geocheck.py board.kicad_pcb [findings.json]   (reads the saved file; exit 1 on any finding)
+"""Track geometry gate, script part (layout-rules.md, checks 1-5): prints the finding count per kind, the advisory kinds (jog, loop, detour) on a line of their own.
+usage: geocheck.py board.kicad_pcb [findings.json]   (reads the saved file; the JSON holds every finding; exit 1 on any finding that is not advisory)
 needs: KiCad's bundled Python with pcbnew, e.g. /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3"""
 import pcbnew, sys, math, json, collections
 TOL = 5000  # 0.005 mm in nm
+# Advisory kinds are counted for the report but never fail the gate: they do not show by eye
+# the way a non-45° segment or a diagonal pad exit does, and cleaning them by hand costs hours.
+# The JSON marks them, so delta.py and autoroute_board.py read the split from here.
+ADVISORY = {"jog", "loop", "detour"}
 b = pcbnew.LoadBoard(sys.argv[1])
 MM = 1e6
 tracks = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
@@ -10,7 +14,8 @@ vias = [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]
 pads = [p for f in b.GetFootprints() for p in f.Pads()]
 findings = []
 def add(kind, net, x, y, layer, msg):
-    findings.append(dict(kind=kind, net=net, x=round(x/MM, 3), y=round(y/MM, 3), layer=layer, msg=msg))
+    findings.append(dict(kind=kind, net=net, x=round(x/MM, 3), y=round(y/MM, 3), layer=layer, msg=msg,
+                         advisory=kind in ADVISORY))
 def P(v): return (v.x, v.y)
 def d2(a, b): return math.hypot(a[0]-b[0], a[1]-b[1])
 def seg_dist(p, a, b):
@@ -177,7 +182,10 @@ for p in pads:
                 if len(nx) != 1: break
                 cur = nx[0]
 c = collections.Counter(f["kind"] for f in findings)
-print("geo findings:", len(findings), dict(sorted(c.items())))
+gate = {k: n for k, n in sorted(c.items()) if k not in ADVISORY}
+advisory = {k: n for k, n in sorted(c.items()) if k in ADVISORY}
+print("geo findings:", sum(gate.values()), gate)
+print("geo advisory (do not fail the gate):", sum(advisory.values()), advisory)
 if len(sys.argv) > 2:
     json.dump(findings, open(sys.argv[2], "w"), indent=0)
-sys.exit(1 if findings else 0)
+sys.exit(1 if gate else 0)
