@@ -17,7 +17,6 @@ block before placing, routing, editing silkscreen or reviewing a board; it is no
 | Placement, routing, zones, stitching, silkscreen, mechanics, design rules | `konnect`, `kicad-pcb` | `references/layout-rules.md` |
 | Schematic build or edit, power symbols, annotation, test points | `konnect`, `kicad-schematic` | `references/schematic-library.md` (Schematic) |
 | Symbols, footprints, libraries, 3D models | `konnect`, `kicad-library` | `references/schematic-library.md` (Library) |
-| A board an agent will bring up and test with no person at the bench (any board with a controller); test groups, fiducials and the bring-up document for the owner's robotic probe bench | `konnect`, `kicad-schematic`, `kicad-pcb` | the `probe-bench` skill: `~/.claude/skills/probe-bench/SKILL.md` |
 | Review, DRC/ERC, «плата готова?», critics | `konnect`, `kicad-review` | `scripts/ready.sh`, `references/review-critics.md`, `references/lens-checklist.md`, Layout definition of done in `references/layout-rules.md` |
 | Isolation distances between domains: air gap, creepage around cut-outs, plan view over all layers | `konnect`, `kicad-pcb` | `references/layout-rules.md` (Safety distances across layers), lenses MI in `references/lens-checklist.md`, `scripts/creep.py` |
 | «Проверь схему»: the electrical review of a revision — operating point, every pin in every state, the power budget per rail, corners, firmware, the diff against the previous revision | `konnect`, `kicad-review` | `references/schematic-review.md`, `references/power-budget.md`, `scripts/sch.py` |
@@ -63,13 +62,9 @@ Run `scripts/ready.sh <board>.kicad_pcb`. It copies the board with its `.kicad_p
 1. `drc.sh` — kicad-cli DRC with zone refill; fails on any error, dangling track or via, or
    unconnected item;
 2. `geocheck.py` — the script part of the track-geometry gate; fails on any finding;
-3. `inv.py` — footprint inventory; fails if a fitted footprint is neither SMD nor THT;
-4. `probe.py check` — the probe contract of the `probe-bench` skill
-   (`~/.claude/skills/probe-bench/scripts/probe.py`), when the board carries a
-   `TP_Probe_Group_3x3_P2.0mm` or `FID_Probe_D1.0mm` footprint; a board without them passes this
-   step untouched.
+3. `inv.py` — footprint inventory; fails if a fitted footprint is neither SMD nor THT.
 
-It exits 0 only when all four pass, and never touches the project. A pass is necessary, not
+It exits 0 only when all three pass, and never touches the project. A pass is necessary, not
 sufficient: a board is "placed" or "routed" only against the Layout definition of done in
 `references/layout-rules.md`, with a count or measurement for every line. The DRC part of the
 track-geometry gate runs as `scripts/drc.sh <board> <rules.dru>` with the two `geo_*` rules from
@@ -88,7 +83,7 @@ the interpreter they name: the hub's installer does not keep the executable bit.
 
 | Script | Interpreter | What it does |
 |---|---|---|
-| `ready.sh` | bash | Readiness gate: drc.sh, geocheck.py, inv.py and probe-bench's `probe.py check` on a copy |
+| `ready.sh` | bash | Readiness gate: drc.sh, geocheck.py and inv.py on a copy |
 | `drc.sh` | bash, kicad-cli, python3 | DRC on a copy with a private KiCad config; optional extra rules file; exit 1 on errors, dangling tracks or vias, or unconnected items |
 | `geocheck.py` | KiCad Python | Track-geometry gate, checks 1–5; optional JSON of findings; exit 1 on any finding |
 | `inv.py` | KiCad Python | Per footprint: side, position, SMD/THT/unspec, DNP and exclusion flags, model count, reference field; silk texts |
