@@ -1,5 +1,5 @@
 """Findings delta after a batch of edits: this run's DRC report (drc.sh) and geometry-gate findings (geocheck.py) against the previous run kept in a state file; prints what appeared and what went away (type, items with their nets and refs, coordinates), counts by type, the stop-rule count, then stores this run.
-usage: python3 delta.py <drc.json> <geo.json> <state.json>   (no state file yet: everything is new and becomes the baseline; a state file of another board is refused; count = DRC errors + dangling tracks/vias + unconnected + geometry-gate findings, layout-rules.md "DRC errors": no new low for 3 batches means stop editing)
+usage: python3 delta.py <drc.json> <geo.json> <state.json>   (no state file yet: everything is new and becomes the baseline; a state file of another board is refused; count = DRC errors + dangling tracks/vias + unconnected + geometry-gate findings but the advisory ones, layout-rules.md "DRC errors": no new low for 3 batches means stop editing)
 needs: python3"""
 import sys, os, json, math, re, collections
 
@@ -15,13 +15,15 @@ def findings(drc, geo):
             out.append(dict(src=src, type=v["type"], sev=v["severity"], desc=v["description"],
                             items=[dict(d=i["description"], x=i["pos"]["x"], y=i["pos"]["y"], uuid=i.get("uuid")) for i in v["items"]]))
     for f in geo:
-        out.append(dict(src="geo", type=f["kind"], sev="gate", desc=f["msg"],
+        out.append(dict(src="geo", type=f["kind"], sev="advisory" if f.get("advisory") else "gate", desc=f["msg"],
                         items=[dict(d="%s %s" % (f["net"], f["layer"]), x=f["x"], y=f["y"], uuid=None)]))
     return out
 
 
 def counted(f):
-    """Part of the stop-rule count: DRC errors, dangling tracks and vias, unconnected items, gate findings."""
+    """Part of the stop-rule count: DRC errors, dangling tracks and vias, unconnected items, gate findings that are not advisory."""
+    if f["sev"] == "advisory":
+        return False
     return f["src"] != "drc" or f["sev"] == "error" or f["type"] in ("track_dangling", "via_dangling")
 
 

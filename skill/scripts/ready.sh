@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: ready.sh <board.kicad_pcb>   (board-readiness gate: drc.sh -> geocheck.py -> inv.py on a copy; the project is not modified)
 # needs: bash, python3, kicad-cli (KICAD_CLI) and KiCad's bundled Python with pcbnew (KICAD_PY overrides the macOS path)
-# exit 1 if DRC has an error, a dangling track or via, or an unconnected item, geocheck.py finds anything, or a fitted footprint is neither SMD nor THT
+# exit 1 if DRC has an error, a dangling track or via, or an unconnected item, geocheck.py finds anything but its advisory kinds, or a fitted footprint is neither SMD nor THT
 set -u
 H="$(cd "$(dirname "$0")" && pwd)"
 PY="${KICAD_PY:-/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3}"
