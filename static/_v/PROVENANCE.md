@@ -211,7 +211,7 @@ the edits the only difference between Prism's viewer and ours:
 | File | sha256 |
 | --- | --- |
 | `ecad-viewer.js` built without our edits, and Prism's | `679cf37da9a742ea36449f53c644a4e9e1aa0dd50a90f94ac00dfd3e1e8b44da` |
-| `ecad-viewer.js` as committed | `d8078b480cbc1c4a53fa3ac656f5700e6fb1958be74249d4a754eb1d23ceffff` |
+| `ecad-viewer.js` as committed | `34c63488d53bfc65ecf37e06a9180b2a7a85c1ca0a98a65d3ac1407726ed0583` |
 | `parser.worker.js` built without our edits, and Prism's | `4db7d8e5ef8d705bc9d2fe19fd6619d8e0fc27a833027dd08b1bdc76e22a7f1f` |
 | `parser.worker.js` as committed (edit 16 reaches it) | `594b1b7afb55d7ec1a173ef0168e846c6c22d337a68a1a970380e1360d3bd8c3` |
 | `ecad-viewer-LICENSE.md` | `8a8fc30b7593ddc63132baa9e58c1d09464aa434f3c5ed5166a52800de6208b3` |
@@ -237,7 +237,7 @@ builds into a `blob:` URL.
 
 ### Our edits
 
-Twenty, numbered 1 to 23 without 9, 11 and 13, in the TypeScript of
+Twenty-one, numbered 1 to 24 without 9, 11 and 13, in the TypeScript of
 `packages/ecad-viewer-app/src/` and, for edit 16, of
 `packages/kicad-parser/src/`, each with its reason in a comment at the spot.
 Edit 6 is checked by `ui/tests/schematicpins.test.js`, which reads sheets
@@ -261,7 +261,7 @@ the text of edit 10 by
 code and what its element hands the page, checked in a browser; what keeps them
 is that they live in the source the files are built from. Built without
 minifying, the bundles of this tree and the fork's at `acce697` differ in these
-twenty places and the comments beside them.
+twenty-one places and the comments beside them.
 
 **1. A selected footprint is outlined, not filled over.** `paint_footprint` in
 `viewers/board/painter.ts` painted the whole footprint into the selection mask
@@ -651,6 +651,13 @@ interactive layer, with its part's placement and instance set
 (`PropertyPainter`, `SchematicPainter.items_for` in `viewers/schematic/painter.ts`).
 The boxes `get_item_bbox` returns for zooming, overlays and net highlighting are
 unchanged. Checked by `ui/tests/schematicpick.test.js`.
+
+**24. An overlay's opacity scales its colour's own alpha.** `#paint` in
+`viewers/base/overlay-scene.ts` set a primitive's stroke and fill alpha to its
+`opacity` (`Color.with_alpha`), so a translucent colour drew solid: the area a
+comment is being dragged over (`#facc1533`) hid the parts under it, and the
+measuring tool's rings around a via (`99`, `55`) hid the via. It now multiplies,
+as `#paint_comment_glyph` in the same file does.
 
 ### Upgrading it
 

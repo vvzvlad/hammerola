@@ -249,16 +249,20 @@ export class OverlaySceneManager {
         const zoom = Math.max(this.get_zoom() || 1, 0.0001);
         const scale = primitive.sizing === "screen" ? 1 / zoom : 1;
         const opacity = primitive.opacity ?? 1;
+        // The primitive's opacity scales the colour's own alpha: a fill such as
+        // "#facc1533" stays translucent at opacity 1.
         const stroke = Color.from_css(
             primitive.stroke && primitive.stroke.trim()
                 ? primitive.stroke
                 : "#3388ffff",
-        ).with_alpha(opacity);
+        );
+        stroke.a *= opacity;
         const fill = Color.from_css(
             primitive.fill && primitive.fill.trim()
                 ? primitive.fill
                 : "#3388ff33",
-        ).with_alpha(opacity);
+        );
+        fill.a *= opacity;
         const base_width = primitive.strokeWidth ?? 0.25;
         const fit_zoom = Math.max(this.get_fit_zoom() || zoom, 0.0001);
         const adaptive_width = primitive.fitAdaptiveStroke
